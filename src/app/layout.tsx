@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Instrument_Serif, Inter } from "next/font/google";
+import { NavTracker } from "@/components/BackLink";
+import MotionPref from "@/components/MotionPref";
+import { Toaster } from "@/components/toast";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -36,7 +39,12 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${bricolage.variable} ${instrument.variable} ${inter.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Toaster />
+        <NavTracker />
+        <MotionPref />
+      </body>
     </html>
   );
 }

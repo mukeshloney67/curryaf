@@ -59,6 +59,9 @@ body {
 @keyframes q-in { 0% { transform: translateY(16px); opacity: 0 } 100% { transform: translateY(0); opacity: 1 } }
 @keyframes q-shake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-8px) } 40% { transform: translateX(8px) } 60% { transform: translateX(-5px) } 80% { transform: translateX(5px) } }
 @keyframes q-fall { 0% { transform: translateY(-60px) rotate(0deg) } 100% { transform: translateY(1200px) rotate(720deg) } }
+@keyframes q-glitch { 0%,100% { transform: translate(0,0) } 20% { transform: translate(-4px,2px) } 40% { transform: translate(4px,-2px) } 60% { transform: translate(-2px,-1px) } 80% { transform: translate(2px,1px) } }
+@keyframes q-blink { 0%,49% { opacity: 1 } 50%,100% { opacity: 0 } }
+@keyframes q-flicker { 0%,92%,94%,97%,100% { opacity: 1 } 93% { opacity: .35 } 96% { opacity: .6 } }
 @keyframes q-float { 0%,100% { transform: rotate(-6deg) translateY(0) } 50% { transform: rotate(-4deg) translateY(-8px) } }
 
 .anim-marquee-left { display: flex; width: max-content; animation: q-marquee-left 22s linear infinite }
@@ -71,10 +74,18 @@ body {
 .anim-shake { animation: q-shake 420ms ease-in-out }
 .anim-confetti { position: absolute; top: 0; animation: q-fall 2.6s cubic-bezier(.2,.6,.4,1) forwards }
 .anim-float { animation: q-float 4s ease-in-out infinite }
+.anim-glitch { animation: q-glitch 2.2s steps(2) infinite }
+.anim-blink { animation: q-blink 1s steps(1) infinite }
+.anim-flicker { animation: q-flicker 4s linear infinite }
 
 @media (prefers-reduced-motion: reduce) {
   .anim-marquee-left, .anim-marquee-right, .anim-wiggle, .anim-spin, .anim-pulse,
-  .anim-in, .anim-shake, .anim-float { animation: none }
+  .anim-in, .anim-shake, .anim-float, .anim-glitch, .anim-blink, .anim-flicker { animation: none }
   .anim-pop { animation: none; transform: rotate(-6deg) }
   .anim-confetti { display: none }
 }
+
+/* "calm mode" and "lite mode" in settings */
+html[data-still] [class*="anim-"] { animation: none }
+html[data-still] .anim-pop { transform: rotate(-6deg) }
+html[data-still] .anim-confetti { display: none }

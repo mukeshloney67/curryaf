@@ -1,10 +1,13 @@
 import Link from "next/link";
 import TryQuestion from "@/components/TryQuestion";
+import TryItLink from "@/components/TryItLink";
 import { NavLinks } from "@/components/site";
 import { ArrowCircle, Grain, Marquee, Sparkle } from "@/components/ui";
 import { EXAMS } from "@/data/sample";
 
-const JK_TOPIC_CHIPS = ["History", "Geography", "Culture", "Polity after 2019", "Economy", "Personalities"];
+const JK_TOPIC_CHIPS: [label: string, topic: string][] = [
+  ["History", "anc"], ["Geography", "geo"], ["Culture", "cul"], ["Polity after 2019", "pol"], ["Economy", "eco"], ["Personalities", "per"],
+];
 const EXAM_FILLS = ["#FFFFFF", "#0B0B0F", "#FF8AD1", "#FFFFFF", "#B9A6FF", "#0B0B0F", "#FFFFFF", "#FF6A2B"];
 
 const STEPS = [
@@ -45,7 +48,7 @@ export default function LandingPage() {
             </Link>
             <NavLinks />
             <div className="flex items-center gap-2.5">
-              <Link href="/signup" className="flex min-h-11 items-center px-3 text-[15px] font-bold">Log in</Link>
+              <Link href="/signup?mode=login" className="flex min-h-11 items-center px-3 text-[15px] font-bold">Log in</Link>
               <Link href="/signup" className="flex min-h-12 items-center rounded-full bg-ink px-[22px] font-display text-[17px] font-extrabold text-white shadow-[4px_4px_0_#D4FF3F]">start free</Link>
             </div>
           </nav>
@@ -64,7 +67,7 @@ export default function LandingPage() {
                   start for free
                   <ArrowCircle size={46} />
                 </Link>
-                <a href="#try" className="flex h-[66px] items-center rounded-full border-2 border-white px-[22px] font-serif text-[26px] italic">or try a question →</a>
+                <TryItLink className="flex h-[66px] items-center rounded-full border-2 border-white px-[22px] font-serif text-[26px] italic">or try a question →</TryItLink>
               </div>
             </div>
             <TryQuestion />
@@ -88,7 +91,7 @@ export default function LandingPage() {
           <span className="font-serif font-normal tracking-[-0.01em] text-lime italic">everything</span> you need for the GK section.
         </h2>
         <div className="flex flex-wrap gap-5">
-          <div className="relative flex min-h-[340px] min-w-0 flex-[2_1_520px] flex-col gap-3.5 overflow-hidden rounded-[34px] border-[3px] border-white bg-lime p-[30px] text-ink">
+          <Link href="/quiz" className="relative flex min-h-[340px] min-w-0 flex-[2_1_520px] flex-col gap-3.5 overflow-hidden rounded-[34px] border-[3px] border-white bg-lime p-[30px] text-ink">
             <span className="flex items-center gap-2 self-start rounded-full bg-ink px-3 py-[7px] text-xs font-extrabold tracking-[0.14em] text-white">
               <span className="anim-pulse block size-2 rounded-full bg-pink" />EVERY MORNING
             </span>
@@ -97,22 +100,24 @@ export default function LandingPage() {
               <span className="font-serif text-[clamp(56px,7vw,96px)] leading-[0.85] font-normal italic">drop</span>
             </h3>
             <p className="max-w-[460px] text-[17px] leading-normal font-medium">15 fresh questions from the last 24 hours of news, mixed with J&amp;K GK. Every answer comes with a short "why".</p>
-          </div>
+          </Link>
 
-          <div className="flex min-h-[340px] min-w-0 flex-[1_1_300px] rotate-[1.5deg] flex-col gap-3.5 rounded-[34px] border-[3px] border-white bg-pink p-[30px] text-ink">
-            <h3 className="font-serif text-[44px] leading-none font-normal italic">J&amp;K GK, topic by topic</h3>
+          <div className="relative flex min-h-[340px] min-w-0 flex-[1_1_300px] rotate-[1.5deg] flex-col gap-3.5 rounded-[34px] border-[3px] border-white bg-pink p-[30px] text-ink">
+            <h3 className="font-serif text-[44px] leading-none font-normal italic">
+              <Link href="/jk-gk" className="after:absolute after:inset-0 after:rounded-[34px]">J&amp;K GK, topic by topic</Link>
+            </h3>
             <div className="mt-auto flex flex-wrap gap-2">
-              {JK_TOPIC_CHIPS.map((t) => (
-                <span key={t} className="rounded-full border-[2.5px] border-ink bg-white px-3.5 py-1.5 text-sm font-extrabold">{t}</span>
+              {JK_TOPIC_CHIPS.map(([label, topic]) => (
+                <Link key={topic} href={`/jk-gk?topic=${topic}#topic-detail`} className="relative rounded-full border-[2.5px] border-ink bg-white px-3.5 py-1.5 text-sm font-extrabold hover:bg-lime">{label}</Link>
               ))}
             </div>
           </div>
 
-          <div className="flex min-h-[340px] min-w-0 flex-[1_1_300px] -rotate-[1.5deg] flex-col gap-2 overflow-hidden rounded-[34px] border-[3px] border-white bg-electric px-[30px] pt-[30px] text-white">
+          <Link href="/league" className="flex min-h-[340px] min-w-0 flex-[1_1_300px] -rotate-[1.5deg] flex-col gap-2 overflow-hidden rounded-[34px] border-[3px] border-white bg-electric px-[30px] pt-[30px] text-white">
             <h3 className="font-serif text-[44px] leading-none font-normal italic">district league</h3>
             <p className="text-[15px] leading-[1.45] text-mist">Every quiz earns XP for your district. Which one is the sharpest this week?</p>
             <Podium heights={[110, 146, 80]} />
-          </div>
+          </Link>
 
           <div className="flex min-h-[280px] min-w-0 flex-[1_1_260px] flex-col gap-2.5 rounded-[34px] border-[3px] border-white bg-orange p-[30px] text-ink">
             <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -123,11 +128,11 @@ export default function LandingPage() {
             <p className="text-[15px] leading-[1.45] font-medium">Lite pages and offline packs, for when the network drops.</p>
           </div>
 
-          <div className="flex min-h-[280px] min-w-0 flex-[1_1_260px] rotate-1 flex-col gap-2.5 rounded-[34px] border-[3px] border-white bg-white p-[30px] text-ink">
+          <Link href="/pyq" className="flex min-h-[280px] min-w-0 flex-[1_1_260px] rotate-1 flex-col gap-2.5 rounded-[34px] border-[3px] border-white bg-white p-[30px] text-ink">
             <span className="font-display text-7xl leading-[0.9] font-extrabold tracking-[-0.06em]">PYQs</span>
             <h3 className="mt-auto font-serif text-[34px] leading-none font-normal italic">by exam and year</h3>
             <p className="text-[15px] leading-[1.45] font-medium">Previous JKSSB papers, sorted and explained.</p>
-          </div>
+          </Link>
 
           <Link href="/mock-tests" className="flex min-h-[280px] min-w-0 flex-[1_1_260px] -rotate-1 flex-col gap-2.5 rounded-[34px] border-[3px] border-white bg-lilac p-[30px] text-ink">
             <span className="font-display text-7xl leading-[0.9] font-extrabold tracking-[-0.06em]">mocks</span>
@@ -163,7 +168,7 @@ export default function LandingPage() {
             {EXAMS.map((label, i) => (
               <Link
                 key={label}
-                href="/mock-tests"
+                href={`/mock-tests?exam=${encodeURIComponent(label)}#pick`}
                 className="rounded-full border-[3px] border-ink px-[26px] py-3.5 font-display text-[clamp(22px,2.6vw,34px)] font-extrabold tracking-[-0.02em] shadow-[4px_4px_0_#0B0B0F]"
                 style={{ background: EXAM_FILLS[i], color: EXAM_FILLS[i] === "#0B0B0F" ? "#D4FF3F" : "#0B0B0F", transform: `rotate(${i % 2 ? 2 : -2}deg)` }}
               >
@@ -202,8 +207,8 @@ export default function LandingPage() {
           <div className="nav-links flex flex-wrap gap-12 text-[15px]">
             {[
               { head: "PRACTICE", links: [["Current Affairs", "/current-affairs"], ["J&K GK", "/jk-gk"], ["Static GK", "/static-gk"], ["PYQs", "/pyq"], ["Mock Tests", "/mock-tests"]] },
-              { head: "CURRYAF", links: [["About", "#"], ["District League", "/league"], ["Contact", "#"]] },
-              { head: "LEGAL", links: [["Privacy", "#"], ["Terms", "#"], ["Refunds", "#"]] },
+              { head: "CURRYAF", links: [["About", "/about"], ["District League", "/league"], ["Contact", "/about#contact"]] },
+              { head: "LEGAL", links: [["Privacy", "/privacy"], ["Terms", "/terms"], ["Refunds", "/refunds"]] },
             ].map((col) => (
               <div key={col.head} className="flex flex-col gap-2.5">
                 <span className="text-xs font-extrabold tracking-[0.14em] text-lime">{col.head}</span>

@@ -1,14 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { Breadcrumb, SiteFooter, SiteNav } from "@/components/site";
+import { ToastButton } from "@/components/toast";
 import { ArrowCircle, Chinu, Grain, Marquee } from "@/components/ui";
 import { STATIC_TOPICS } from "@/data/sample";
+import { practiceHref, setQuery, WithQuery } from "@/lib/query";
+import { showTopic } from "@/lib/scroll";
+
+const SUB_ROW = "flex items-center gap-3.5 rounded-[18px] border-[1.5px] border-zinc-700 bg-zinc-900 px-4 py-3.5 hover:border-zinc-400";
 
 export default function StaticGKView() {
-  const [selId, setSelId] = useState("pol");
-  const sel = STATIC_TOPICS.find((t) => t.id === selId) ?? STATIC_TOPICS[3];
+  return <WithQuery>{(query) => <StaticGK topic={query.get("topic")} />}</WithQuery>;
+}
+
+function StaticGK({ topic }: { topic: string | null }) {
+  const sel = STATIC_TOPICS.find((t) => t.id === topic) ?? STATIC_TOPICS.find((t) => t.id === "pol")!;
+  const noNotes = (name: string) => `notes for “${name}” aren't written yet.`;
+  const practise = (name: string) => ({ label: "practise it instead", href: practiceHref(name, "static") });
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -69,12 +78,12 @@ export default function StaticGKView() {
         </div>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-[18px]">
           {STATIC_TOPICS.map((t, i) => {
-            const on = selId === t.id;
+            const on = sel.id === t.id;
             return (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setSelId(t.id)}
+                onClick={() => { setQuery("topic", t.id); showTopic(); }}
                 aria-pressed={on}
                 className={`flex min-h-[220px] cursor-pointer flex-col items-start gap-2.5 rounded-[30px] border-[3px] border-ink p-5 text-ink transition-transform duration-200 ${on ? "-translate-y-1 -rotate-2 shadow-[8px_8px_0_#0B0B0F]" : "shadow-[4px_4px_0_#0B0B0F]"}`}
                 style={{ background: t.color }}
@@ -94,26 +103,27 @@ export default function StaticGKView() {
         </div>
       </section>
 
-      <section className="page-wrap pt-5 pb-[70px]">
+      <section id="topic-detail" className="page-wrap scroll-mt-4 pt-5 pb-[70px]">
         <div className="relative flex flex-wrap gap-10 rounded-[40px] bg-ink p-[clamp(24px,4vw,48px)] text-white">
           <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-3.5">
             <span className="text-xs font-extrabold tracking-[0.16em] text-aqua">INSIDE THIS TOPIC</span>
             <h2 className="font-display text-[clamp(44px,5.5vw,76px)] leading-[0.95] font-extrabold tracking-[-0.05em]">{sel.name}</h2>
             <p className="font-serif text-[28px] leading-[1.15] text-zinc-300 italic">{sel.short}</p>
             <div className="mt-3.5 flex flex-wrap gap-3">
-              <Link href="/quiz" className="flex h-[58px] items-center gap-3 rounded-full bg-aqua pr-2 pl-[22px] font-display text-[19px] font-extrabold text-ink">
+              <Link href={practiceHref(sel.name, "static")} className="flex h-[58px] items-center gap-3 rounded-full bg-aqua pr-2 pl-[22px] font-display text-[19px] font-extrabold text-ink">
                 practice 20 Qs <ArrowCircle size={42} color="#7CF0FF" />
               </Link>
-              <a href="#" className="flex h-[58px] items-center rounded-full border-2 border-white px-[22px] font-serif text-2xl italic">read the notes</a>
+              <ToastButton message={noNotes(sel.name)} action={practise(sel.name)} className="flex h-[58px] items-center rounded-full border-2 border-white px-[22px] font-serif text-2xl italic">read the notes</ToastButton>
             </div>
           </div>
           <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-2.5">
             {sel.subs.map((s) => (
-              <a key={s} href="#" className="flex items-center gap-3.5 rounded-[18px] border-[1.5px] border-zinc-700 bg-zinc-900 px-4 py-3.5">
+              <ToastButton key={s} message={noNotes(s)} action={practise(s)} className={SUB_ROW}>
                 <span className="size-3 shrink-0 rounded-full" style={{ background: sel.color }} />
                 <span className="flex-1 text-[17px] font-bold">{s}</span>
+                <span className="text-xs font-extrabold tracking-[0.08em] text-zinc-500">SOON</span>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-              </a>
+              </ToastButton>
             ))}
           </div>
         </div>
@@ -129,7 +139,7 @@ export default function StaticGKView() {
               Questions you got right come back after 3, 7 and 21 days, so facts move from short-term to exam-day memory.
             </p>
           </div>
-          <Link href="/signup" className="flex h-[68px] items-center gap-3.5 rounded-full bg-ink pr-[9px] pl-[26px] font-display text-[22px] font-extrabold text-white shadow-[6px_6px_0_#FF8AD1]">
+          <Link href={practiceHref("spaced revision", "static")} className="flex h-[68px] items-center gap-3.5 rounded-full bg-ink pr-[9px] pl-[26px] font-display text-[22px] font-extrabold text-white shadow-[6px_6px_0_#FF8AD1]">
             start revising <ArrowCircle size={50} bg="#D4FF3F" color="#0B0B0F" />
           </Link>
         </div>

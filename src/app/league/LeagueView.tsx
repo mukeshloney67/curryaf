@@ -4,12 +4,11 @@ import { useState } from "react";
 import { SiteFooter, SiteNav } from "@/components/site";
 import { Chinu, Grain } from "@/components/ui";
 import { LEAGUE_DISTRICTS, LEAGUE_STUDENTS } from "@/data/sample";
+import { useProfile } from "@/lib/user";
 
 type View = "districts" | "mine";
 type Div = "all" | "jammu" | "kashmir";
 type Row = { rank: number; name: string; sub: string; value: number; move: number; me: boolean };
-
-const MY_DISTRICT = "Srinagar";
 
 function Toggle<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
   return (
@@ -42,6 +41,8 @@ export default function LeagueView() {
   const [view, setView] = useState<View>("districts");
   const [div, setDiv] = useState<Div>("all");
   const isDistricts = view === "districts";
+  const [profile] = useProfile();
+  const myDistrict = profile.district;
 
   const list: Row[] = isDistricts
     ? LEAGUE_DISTRICTS.map((d, i) => ({
@@ -50,10 +51,10 @@ export default function LeagueView() {
         sub: d.division === "jammu" ? "Jammu division" : "Kashmir division",
         value: d.aura,
         move: d.move,
-        me: d.name === MY_DISTRICT,
+        me: d.name === myDistrict,
         division: d.division,
       })).filter((d) => div === "all" || d.division === div)
-    : LEAGUE_STUDENTS.map((s, i) => ({ rank: i + 1, name: s.name, sub: s.sub, value: s.aura, move: s.move, me: !!s.me }));
+    : LEAGUE_STUDENTS.map((s, i) => ({ rank: i + 1, name: s.me ? `${profile.name} (you)` : s.name, sub: s.me ? profile.exam : s.sub, value: s.aura, move: s.move, me: !!s.me }));
 
   const max = Math.max(...list.map((d) => d.value));
 
@@ -98,7 +99,7 @@ export default function LeagueView() {
             the <span className="font-serif font-normal tracking-[-0.01em] italic">standings</span>
           </h2>
           <div className="flex flex-wrap gap-2.5">
-            <Toggle label="View" value={view} onPick={setView} options={[["districts", "all districts"], ["mine", `inside ${MY_DISTRICT}`]]} />
+            <Toggle label="View" value={view} onPick={setView} options={[["districts", "all districts"], ["mine", `inside ${myDistrict}`]]} />
             {isDistricts && (
               <Toggle label="Division" value={div} onPick={setDiv} options={[["all", "both divisions"], ["jammu", "Jammu div."], ["kashmir", "Kashmir div."]]} />
             )}
@@ -106,7 +107,7 @@ export default function LeagueView() {
         </div>
 
         <div className="overflow-x-auto rounded-[32px] border-[3px] border-ink bg-white p-3 shadow-hard">
-          <ol className="flex min-w-[560px] flex-col gap-1.5" aria-label={isDistricts ? "District standings" : `Students in ${MY_DISTRICT}`}>
+          <ol className="flex min-w-[560px] flex-col gap-1.5" aria-label={isDistricts ? "District standings" : `Students in ${myDistrict}`}>
             <li aria-hidden="true" className="flex items-center gap-3.5 px-3.5 py-2 text-xs font-extrabold tracking-[0.1em] text-zinc-600">
               <span className="w-11">RANK</span>
               <span className="w-[190px]">{isDistricts ? "DISTRICT" : "STUDENT"}</span>
@@ -129,7 +130,7 @@ export default function LeagueView() {
                   </span>
                   <span className="w-[62px] text-right font-display text-[17px] font-extrabold">{d.value.toLocaleString("en-IN")}</span>
                 </span>
-                <span className={`w-20 text-right text-sm font-extrabold ${d.move > 0 ? "text-green-700" : d.move < 0 ? "text-red-700" : "text-zinc-600"}`}>
+                <span className={`relative w-20 text-right text-sm font-extrabold ${d.move > 0 ? "text-green-700" : d.move < 0 ? "text-red-700" : "text-zinc-600"}`}>
                   {d.move > 0 ? `▲ ${d.move}` : d.move < 0 ? `▼ ${Math.abs(d.move)}` : "–"}
                   <span className="sr-only">{d.move > 0 ? " places up" : d.move < 0 ? " places down" : " no change"}</span>
                 </span>

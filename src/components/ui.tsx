@@ -88,15 +88,20 @@ const MOUTHS = {
   big: "M41 57 Q50 68 59 57",
   small: "M43 58 Q50 64 57 58",
   sad: "M43 62 Q50 56 57 62",
+  smirk: "M42 60 Q50 66 58 59",
+  confused: "M43 61 L48 59 L52 62 L57 60",
 } as const;
 
 export type ChinuMood = keyof typeof MOUTHS;
 
-/** Chinu, the Chinar-leaf mascot. */
+/** Chinu, the Chinar-leaf mascot. `outline` sets the stem/edge colour (white on dark pages). */
 export function Chinu({
   width = 96,
   fill = "#FF6A2B",
   mood = "smile",
+  outline = "#0B0B0F",
+  shades = false,
+  label = "Chinu, the Chinar leaf mascot",
   className = "",
   style,
   decorative = false,
@@ -104,10 +109,16 @@ export function Chinu({
   width?: number;
   fill?: string;
   mood?: ChinuMood;
+  outline?: string;
+  shades?: boolean;
+  label?: string;
   className?: string;
   style?: CSSProperties;
   decorative?: boolean;
 }) {
+  const edge = outline === "#0B0B0F" ? 4.5 : 4;
+  // The confused face looks in two directions at once.
+  const pupils = mood === "confused" ? [[41, 45.5], [60, 49]] : [[43.5, 48], [59.5, 48]];
   return (
     <svg
       width={width}
@@ -116,16 +127,27 @@ export function Chinu({
       className={className}
       style={style}
       role={decorative ? undefined : "img"}
-      aria-label={decorative ? undefined : "Chinu, the Chinar leaf mascot"}
+      aria-label={decorative ? undefined : label}
       aria-hidden={decorative ? true : undefined}
     >
-      <path d="M50 74 L50 104" stroke="#0B0B0F" strokeWidth={6} strokeLinecap="round" />
-      <path d="M50 6 L64.1 30.6 L91.8 36.4 L72.8 57.4 L75.9 85.6 L50 74 L24.1 85.6 L27.2 57.4 L8.2 36.4 L35.9 30.6 Z" fill={fill} stroke="#0B0B0F" strokeWidth={4.5} strokeLinejoin="round" />
-      <circle cx="42" cy="47" r="6" fill="#FFFFFF" stroke="#0B0B0F" strokeWidth={2.5} />
-      <circle cx="43.5" cy="48" r="2.6" fill="#0B0B0F" />
-      <circle cx="58" cy="47" r="6" fill="#FFFFFF" stroke="#0B0B0F" strokeWidth={2.5} />
-      <circle cx="59.5" cy="48" r="2.6" fill="#0B0B0F" />
-      <path d={MOUTHS[mood]} fill="none" stroke="#0B0B0F" strokeWidth={3} strokeLinecap="round" />
+      <path d="M50 74 L50 104" stroke={outline} strokeWidth={6} strokeLinecap="round" />
+      <path d="M50 6 L64.1 30.6 L91.8 36.4 L72.8 57.4 L75.9 85.6 L50 74 L24.1 85.6 L27.2 57.4 L8.2 36.4 L35.9 30.6 Z" fill={fill} stroke={outline} strokeWidth={edge} strokeLinejoin="round" />
+      {shades ? (
+        <>
+          <path d="M33 42 H67" stroke="#0B0B0F" strokeWidth={3} strokeLinecap="round" />
+          <rect x="33" y="41" width="15" height="11" rx="4" fill="#0B0B0F" />
+          <rect x="52" y="41" width="15" height="11" rx="4" fill="#0B0B0F" />
+          <path d="M36 44 L40 44 M55 44 L59 44" stroke="#D4FF3F" strokeWidth={2} strokeLinecap="round" />
+        </>
+      ) : (
+        <>
+          <circle cx="42" cy="47" r="6" fill="#FFFFFF" stroke="#0B0B0F" strokeWidth={2.5} />
+          <circle cx={pupils[0][0]} cy={pupils[0][1]} r="2.6" fill="#0B0B0F" />
+          <circle cx="58" cy="47" r="6" fill="#FFFFFF" stroke="#0B0B0F" strokeWidth={2.5} />
+          <circle cx={pupils[1][0]} cy={pupils[1][1]} r="2.6" fill="#0B0B0F" />
+        </>
+      )}
+      <path d={MOUTHS[mood]} fill="none" stroke="#0B0B0F" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

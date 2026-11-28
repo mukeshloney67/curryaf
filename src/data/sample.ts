@@ -22,6 +22,8 @@ export type Question = {
   correct: "a" | "b" | "c" | "d";
   hint: string;
   why: string;
+  /** Stable id, used for bookmarks and "fix my mistakes". */
+  savedId: number | string;
 };
 
 export const DAILY_QUIZ: Question[] = [
@@ -33,6 +35,7 @@ export const DAILY_QUIZ: Question[] = [
     correct: "b",
     hint: "psst… it guards the road into Ladakh from the Sonamarg side.",
     why: "Zoji La, on the Srinagar–Leh highway (NH-1), links the Kashmir Valley with Ladakh. Heavy snow closes it for part of every winter.",
+    savedId: 1,
   },
   {
     bg: "#2F5BFF",
@@ -42,6 +45,7 @@ export const DAILY_QUIZ: Question[] = [
     correct: "b",
     hint: "psst… same city as the Golden Temple.",
     why: "The Treaty of Amritsar, signed on 16 March 1846 with the East India Company, transferred Kashmir to Gulab Singh and began Dogra rule over J&K.",
+    savedId: 7,
   },
   {
     bg: "#FF8AD1",
@@ -51,6 +55,7 @@ export const DAILY_QUIZ: Question[] = [
     correct: "c",
     hint: "psst… think Srinagar, not Jammu.",
     why: "Rouf is performed by rows of women in the Kashmir Valley, mainly at festivals and weddings. Kud and Dumhal are other J&K folk dances to remember.",
+    savedId: 6,
   },
   {
     bg: "#B9A6FF",
@@ -60,6 +65,41 @@ export const DAILY_QUIZ: Question[] = [
     correct: "a",
     hint: "psst… it's right next to Srinagar.",
     why: "Dachigam National Park near Srinagar is the main home of the Hangul, Kashmir's endangered red deer.",
+    savedId: 9,
+  },
+];
+
+/** Sample set used when practising a Static GK topic. */
+export const STATIC_QUIZ: Question[] = [
+  {
+    bg: "#7CF0FF",
+    tag: "STATIC GK · POLITY",
+    text: "Fundamental Rights are contained in which Part of the Constitution of India?",
+    opts: ["Part II", "Part III", "Part IV", "Part IV-A"],
+    correct: "b",
+    hint: "psst… it comes right before the Directive Principles.",
+    why: "Part III, Articles 12 to 35, holds the Fundamental Rights. Part IV holds the Directive Principles.",
+    savedId: 4,
+  },
+  {
+    bg: "#FFB443",
+    tag: "STATIC GK · MODERN HISTORY",
+    text: "In which year was the Quit India Movement launched?",
+    opts: ["1930", "1940", "1942", "1945"],
+    correct: "c",
+    hint: "psst… the middle of the Second World War.",
+    why: "The Quit India Movement was launched in August 1942 at the Bombay session of the Congress.",
+    savedId: 5,
+  },
+  {
+    bg: "#B9A6FF",
+    tag: "STATIC GK · MODERN HISTORY",
+    text: "In which year was the Indian National Congress founded?",
+    opts: ["1857", "1885", "1905", "1920"],
+    correct: "b",
+    hint: "psst… between the Revolt of 1857 and the Partition of Bengal.",
+    why: "The Indian National Congress held its first session in Bombay in December 1885.",
+    savedId: 10,
   },
 ];
 
@@ -154,6 +194,11 @@ export const REVIEW: ReviewRow[] = [
   { tag: "J&K GK · MONUMENTS", q: "The Martand Sun Temple is in which district?", yours: "Anantnag", status: "ok" },
   { tag: "CURRENT AFFAIRS · NATIONAL", q: "[Current affairs question from today's page]", yours: "[answer]", status: "ok" },
   { tag: "CURRENT AFFAIRS · J&K", q: "[Current affairs question from today's page]", yours: "skipped", answer: "[answer]", status: "skip", why: "[Short explanation from the content team]" },
+  { tag: "J&K GK · HISTORY", q: "In which year was the Treaty of Amritsar signed with Gulab Singh?", yours: "1846", status: "ok" },
+  { tag: "J&K GK · GEOGRAPHY", q: "The Jawahar Tunnel runs under which pass?", yours: "Banihal", status: "ok" },
+  { tag: "J&K GK · MONUMENTS", q: "Which Mughal emperor laid out Shalimar Bagh in Srinagar?", yours: "Jahangir", status: "ok" },
+  { tag: "CURRENT AFFAIRS · SPORTS", q: "[Current affairs question from today's page]", yours: "[answer]", status: "ok" },
+  { tag: "CURRENT AFFAIRS · SCHEMES", q: "[Current affairs question from today's page]", yours: "[answer]", status: "ok" },
 ];
 
 /* ── My stats ─────────────────────────────────────────────────────── */
@@ -259,4 +304,46 @@ export const STATIC_TOPICS = [
   { id: "sci", name: "General Science", short: "Physics, chemistry, biology", color: "#D4FF3F", pct: 47, subs: ["Units and motion", "Elements, acids and bases", "Human body systems", "Vitamins and diseases", "ISRO and space missions"] },
   { id: "art", name: "Art & Culture", short: "Dances, heritage, music", color: "#FFB443", pct: 44, subs: ["Classical dances", "UNESCO sites in India", "Festivals", "Music and instruments"] },
   { id: "misc", name: "Misc. Static", short: "Books, days, awards, firsts", color: "#7CF0FF", pct: 30, subs: ["Books and authors", "Important days", "Awards: Bharat Ratna, Nobel and more", "Sports trophies", "Firsts in India"] },
+];
+
+/* ── Mock exam screen ─────────────────────────────────────────────── */
+
+export type ExamSection = { id: "ga" | "jk" | "rs" | "en"; label: string; from: number };
+export const EXAM_SECTIONS: ExamSection[] = [
+  { id: "ga", label: "General Awareness", from: 1 },
+  { id: "jk", label: "J&K GK", from: 11 },
+  { id: "rs", label: "Reasoning", from: 21 },
+  { id: "en", label: "English", from: 31 },
+];
+
+/* ── Notes: J&K Geography › Passes ────────────────────────────────── */
+
+export const GEO_CHAPTERS: { label: string; status: "done" | "current" | "todo" }[] = [
+  { label: "Rivers: Jhelum, Chenab, Tawi", status: "done" },
+  { label: "Lakes: Wular, Dal, Manasbal", status: "done" },
+  { label: "Passes", status: "current" },
+  { label: "Mountain ranges", status: "todo" },
+  { label: "Climate and soils", status: "todo" },
+];
+
+export const PASSES: [pass: string, connects: string, remember: string][] = [
+  ["Zoji La", "Kashmir Valley ↔ Ladakh (Srinagar–Leh road, NH-1)", "the gateway to Ladakh, near Sonamarg"],
+  ["Banihal", "Jammu region ↔ Kashmir Valley", "the Jawahar Tunnel runs under it"],
+  ["Pir Panjal (Pir Ki Gali)", "Shopian ↔ Poonch–Rajouri", "the high point of the Mughal Road"],
+  ["Sinthan Top", "Anantnag ↔ Kishtwar", "the Kokernag–Kishtwar route"],
+  ["Khardung La", "Leh ↔ Nubra Valley", "in Ladakh, not J&K UT"],
+];
+
+/* ── Saved questions ──────────────────────────────────────────────── */
+
+export type SavedQ = { id: number | string; subject: "jk" | "static" | "ca"; q: string; a: string; why: string; when: string };
+export const SAVED_QUESTIONS: SavedQ[] = [
+  { id: 1, subject: "jk", q: "Which mountain pass connects Srinagar with Leh?", a: "Zoji La", why: "On NH-1, the gateway from the Kashmir Valley into Ladakh.", when: "saved today" },
+  { id: 2, subject: "jk", q: "On which date did Jammu & Kashmir become a Union Territory?", a: "31 October 2019", why: "Article 370 was abrogated in August 2019; the UT came into existence on 31 October 2019.", when: "saved yesterday" },
+  { id: 3, subject: "jk", q: "Wular Lake lies in which district?", a: "Bandipora", why: "One of Asia's largest freshwater lakes. The Jhelum flows through it.", when: "saved 2 days ago" },
+  { id: 4, subject: "static", q: "Fundamental Rights are in which Part of the Constitution?", a: "Part III", why: "Articles 12 to 35.", when: "saved 3 days ago" },
+  { id: 5, subject: "static", q: "In which year was the Quit India Movement launched?", a: "1942", why: "Launched in August 1942 at the Bombay session of the Congress.", when: "saved 4 days ago" },
+  { id: 6, subject: "jk", q: "Rouf is a traditional folk dance of which region?", a: "Kashmir Valley", why: "Performed by rows of women at festivals and weddings.", when: "saved last week" },
+  { id: 7, subject: "jk", q: "Which treaty of 1846 made Gulab Singh the ruler of J&K?", a: "Treaty of Amritsar", why: "Signed on 16 March 1846; it began Dogra rule over J&K.", when: "saved last week" },
+  { id: 8, subject: "ca", q: "[Saved current affairs question]", a: "[answer]", why: "[Short explanation from the content team]", when: "saved last week" },
 ];

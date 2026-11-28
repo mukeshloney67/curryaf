@@ -2,21 +2,29 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { ArrowCircle, Burst, Chinu, Grain, Logo } from "@/components/ui";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "@/components/toast";
+import { ArrowCircle, Burst, Chinu, Grain, Logo, Marquee } from "@/components/ui";
 import { DISTRICTS } from "@/data/sample";
+import { WithQuery } from "@/lib/query";
+import { useProfile } from "@/lib/user";
 
 type Mode = "signup" | "login";
 
+const RESEND_SECONDS = 27;
+
+const VOID = "#07070A";
 const GOAL_EXAMS = ["Patwari", "Naib Tehsildar", "Junior Assistant", "Supervisor", "Constable", "Other"];
 const GOALS = [
   { id: "chill", label: "chill", sub: "5 Qs a day", color: "#B9A6FF" },
   { id: "serious", label: "locked in", sub: "15 Qs a day", color: "#D4FF3F" },
   { id: "unhinged", label: "unhinged", sub: "30 Qs a day", color: "#FF6A2B" },
 ];
+const AVATARS: [string, string][] = [["pink", "#FF8AD1"], ["lime", "#D4FF3F"], ["blue", "#2F5BFF"], ["orange", "#FF6A2B"], ["lilac", "#B9A6FF"]];
 
-const FIELD = "focus:outline-[3px] focus:outline-offset-2 focus:outline-electric";
-const PRIMARY_BTN = "flex h-[66px] cursor-pointer items-center justify-between rounded-full bg-ink pr-[9px] pl-[26px] font-display text-[22px] font-extrabold text-white shadow-[5px_5px_0_#D4FF3F]";
+const FIELD = "rounded-[18px] border-2 border-zinc-800 bg-[#07070A] px-[18px] py-4 text-lg font-bold text-white placeholder:text-zinc-500 focus:border-lime focus:shadow-[0_0_0_4px_rgba(212,255,63,0.25)] focus:outline-none";
+const LIME_BTN = "flex h-[66px] w-full cursor-pointer items-center justify-between rounded-full bg-lime pr-[9px] pl-[26px] font-display text-[22px] font-extrabold text-[#07070A]";
+const LABEL = "text-sm font-extrabold text-zinc-300";
 
 function OtpInput({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
@@ -29,12 +37,25 @@ function OtpInput({ value, onChange }: { value: string[]; onChange: (v: string[]
           type="text"
           inputMode="numeric"
           autoComplete={i === 0 ? "one-time-code" : "off"}
-          maxLength={1}
+          autoFocus={i === 0}
           aria-label={`Digit ${i + 1}`}
           value={v}
           onChange={(e) => {
-            const d = e.target.value.replace(/\D/g, "").slice(-1);
+            // A paste or SMS autofill drops the whole code into one box: spread it across the boxes.
+            // Typing into a filled box gives 2 chars: keep the new one.
+            const digits = e.target.value.replace(/\D/g, "");
             const next = [...value];
+            if (digits.length > 2) {
+              let j = i;
+              for (const d of digits) {
+                if (j > 5) break;
+                next[j++] = d;
+              }
+              onChange(next);
+              refs.current[Math.min(j, 5)]?.focus();
+              return;
+            }
+            const d = digits.slice(-1);
             next[i] = d;
             onChange(next);
             if (d && i < 5) refs.current[i + 1]?.focus();
@@ -42,7 +63,7 @@ function OtpInput({ value, onChange }: { value: string[]; onChange: (v: string[]
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !value[i] && i > 0) refs.current[i - 1]?.focus();
           }}
-          className={`h-[72px] w-full rounded-[18px] border-[3px] border-ink text-center font-display text-[32px] font-extrabold text-ink focus:shadow-[0_0_0_4px_#2F5BFF] focus:outline-none ${v ? "bg-lime" : "bg-white"}`}
+          className={`h-[72px] w-full rounded-[18px] border-2 text-center font-display text-[32px] font-extrabold focus:border-pink focus:shadow-[0_0_0_4px_rgba(255,138,209,0.25)] focus:outline-none ${v ? "border-lime bg-[#1A1A22] text-lime" : "border-zinc-800 bg-[#07070A] text-white"}`}
         />
       ))}
     </div>
@@ -50,172 +71,304 @@ function OtpInput({ value, onChange }: { value: string[]; onChange: (v: string[]
 }
 
 export default function SignupView() {
+  return (
+    <WithQuery>
+      {(query) => {
+        const start: Mode = query.get("mode") === "login" ? "login" : "signup";
+        return <Signup key={start} start={start} />;
+      }}
+    </WithQuery>
+  );
+}
+
+function Signup({ start }: { start: Mode }) {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>("signup");
+  const [mode, setMode] = useState<Mode>(start);
   const [step, setStep] = useState(1);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
+  const [name, setName] = useState("");
+  const [avatar, setAvatar] = useState("#FF8AD1");
   const [exam, setExam] = useState("Patwari");
   const [goal, setGoal] = useState("serious");
+  const [district, setDistrict] = useState("Srinagar");
+  const [error, setError] = useState("");
+  const [resendIn, setResendIn] = useState(RESEND_SECONDS);
+  const [, setProfile] = useProfile();
 
-  const stepNames = mode === "signup" ? ["1 · you", "2 · verify", "3 · vibe check"] : ["1 · you", "2 · verify"];
+  useEffect(() => {
+    if (step !== 2) return;
+    const t = setInterval(() => setResendIn((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [step]);
+
+  const isLogin = mode === "login";
+  const total = isLogin ? 2 : 3;
+  const pct = Math.round((step / total) * 100);
   const shownPhone = phone.trim() || "98765 43210";
+  const chinuSays = step === 1 ? (isLogin ? "welcome back. we missed you fr." : "bestie, lock in.") : step === 2 ? "no peeking at the group chat." : "ok now give us the vibe.";
+
+  function goTo(n: number) {
+    setError("");
+    setStep(n);
+  }
+
+  function switchMode(m: Mode) {
+    setMode(m);
+    goTo(1);
+  }
+
+  function sendOtp() {
+    if (phone.replace(/\D/g, "").length !== 10) {
+      setError("enter your 10-digit phone number.");
+      return;
+    }
+    setOtp(["", "", "", "", "", ""]);
+    setResendIn(RESEND_SECONDS);
+    goTo(2);
+  }
+
+  function google() {
+    toast("Google sign-in isn't connected yet, so we skipped ahead.");
+    if (isLogin) router.push("/dashboard");
+    else goTo(3);
+  }
 
   function verify() {
-    // Front-end only for now: any code moves on. Real OTP check comes with the backend.
-    if (mode === "signup") setStep(3);
-    else router.push("/dashboard");
+    // Front-end only for now: any 6 digits move on. Real OTP check comes with the backend.
+    if (otp.join("").length !== 6) {
+      setError("type all 6 digits.");
+      return;
+    }
+    if (isLogin) router.push("/dashboard");
+    else goTo(3);
+  }
+
+  function finish() {
+    setProfile((p) => ({ ...p, name: name.trim() || p.name, avatar, district, exam, goal }));
+    router.push("/dashboard");
   }
 
   return (
-    <div className="flex min-h-screen flex-wrap overflow-hidden bg-ink text-ink">
-      {/* ── Left: brand panel ── */}
-      <section className="relative flex min-w-0 flex-[1_1_560px] flex-col overflow-hidden bg-electric px-[clamp(20px,4vw,56px)] pt-8 pb-12 text-white">
-        <Grain id="grain-signup" opacity={0.22} />
-        <Logo size={26} className="relative" />
+    <div className="relative flex min-h-screen flex-col overflow-hidden text-white" style={{ background: VOID }}>
+      <Grain id="grain-signup" opacity={0.1} light />
 
-        <div className="relative mt-[60px] flex flex-col">
-          <span className="font-serif text-[clamp(56px,6vw,96px)] leading-[0.9] italic">enter your</span>
-          <span className="font-display text-[clamp(110px,12vw,200px)] leading-[0.8] font-extrabold tracking-[-0.08em] text-lime">study</span>
-          <span className="font-display text-[clamp(110px,12vw,200px)] leading-[0.8] font-extrabold tracking-[-0.08em] text-transparent [-webkit-text-stroke:3px_#FFFFFF]">era.</span>
+      {/* Giant outlined background type */}
+      <div aria-hidden="true" className="pointer-events-none absolute -inset-x-[2%] top-[330px] flex flex-col font-display text-[210px] leading-[0.82] font-extrabold tracking-[-0.08em] whitespace-nowrap text-transparent [-webkit-text-stroke:1.5px_#1F1F27]">
+        <span>LOCK IN LOCK IN LOCK IN</span>
+        <span className="-ml-[180px]">LOCK IN LOCK IN LOCK IN</span>
+        <span>LOCK IN LOCK IN LOCK IN</span>
+      </div>
+
+      <div className="relative overflow-hidden border-b-[3px] bg-lime py-[9px] text-[#07070A]" style={{ borderColor: VOID }} aria-hidden="true">
+        <Marquee className="font-display text-[15px] font-extrabold tracking-[0.02em] [animation-duration:18s]" text="DARK MODE SUPREMACY ✦ +50 AURA FOR JOINING ✦ NO CAP, IT'S FREE ✦ YOUR DISTRICT NEEDS YOU ✦ STUDY ERA LOADING ✦ WORKS ON 2G ✦" />
+      </div>
+
+      <div className="relative mx-auto box-border flex w-full max-w-[1360px] flex-1 flex-col gap-7 px-[clamp(16px,4vw,48px)] pt-[26px] pb-10">
+        <div className="flex flex-wrap items-center justify-between gap-3.5">
+          <Logo size={26} />
+          <span className="flex items-center gap-2 rounded-full border-[1.5px] border-zinc-800 bg-[#0F0F14] px-3.5 py-2 text-[13px] font-bold text-zinc-300">
+            <span className="anim-pulse block size-2 rounded-full bg-lime" />
+            [N] aspirants locked in rn
+          </span>
         </div>
 
-        <div className="relative mt-[30px] min-h-[340px] flex-1">
-          <div className="absolute top-2.5 left-0 flex items-end gap-1.5">
-            <Chinu width={130} mood="big" className="anim-wiggle" />
-            <div className="relative mb-[90px] -rotate-3 rounded-[22px_22px_22px_4px] border-[3px] border-ink bg-white px-4 py-3 text-ink shadow-[4px_4px_0_#0B0B0F]">
-              <span className="font-display text-[22px] font-extrabold tracking-[-0.02em]">bestie, lock in.</span>
-            </div>
-          </div>
-          <span className="absolute top-0 right-[6%] rotate-[7deg] rounded-2xl border-[3px] border-ink bg-lime px-3.5 py-2 font-display text-xl font-extrabold text-ink shadow-[4px_4px_0_#0B0B0F]">free. no cap.</span>
-          <span className="absolute top-[120px] right-[18%] -rotate-6 rounded-2xl border-[3px] border-ink bg-pink px-3.5 py-2 text-base font-extrabold text-ink">your district needs you</span>
-          <span className="absolute bottom-10 left-[4%] -rotate-[4deg] rounded-2xl bg-ink px-3.5 py-2 text-base font-extrabold text-lime">works on 2G, even in Gurez</span>
-          <Burst size={128} className="absolute! right-[8%] bottom-5">
-            <span className="font-display text-[22px] leading-none font-extrabold">+50</span>
-            <span className="text-[11px] font-extrabold tracking-[0.06em]">AURA FOR<br />JOINING</span>
-          </Burst>
-        </div>
-      </section>
-
-      {/* ── Right: form ── */}
-      <section className="flex min-w-0 flex-[1_1_520px] flex-col justify-center bg-cream px-[clamp(20px,4vw,64px)] pt-10 pb-12">
-        <div className="mx-auto flex w-full max-w-[520px] flex-col gap-[22px]">
-          <div className="flex gap-1.5 self-start rounded-full border-[2.5px] border-ink bg-white p-[5px]" role="group" aria-label="Sign up or log in">
-            {(["signup", "login"] as const).map((id) => (
-              <button key={id} type="button" onClick={() => { setMode(id); setStep(1); }} aria-pressed={mode === id} className={`min-h-[42px] cursor-pointer rounded-full px-5 text-[15px] font-extrabold ${mode === id ? "bg-ink text-lime" : "text-ink"}`}>
-                {id === "signup" ? "sign up" : "log in"}
-              </button>
-            ))}
-          </div>
-
-          <ol className="flex gap-2" aria-label="Steps">
-            {stepNames.map((label, i) => {
-              const n = i + 1;
-              const cls = n === step ? "bg-ink text-white border-ink" : n < step ? "bg-lime border-ink" : "text-zinc-600 border-zinc-400";
-              return (
-                <li key={label} aria-current={n === step ? "step" : undefined} className={`flex-1 rounded-full border-[2.5px] px-1.5 py-2 text-center text-[13px] font-extrabold ${cls}`}>{label}</li>
-              );
-            })}
-          </ol>
-
-          {step === 1 && (
-            <form key="s1" className="anim-in flex flex-col gap-[18px]" onSubmit={(e) => { e.preventDefault(); setStep(2); }}>
-              <h1 className="font-display text-[54px] leading-[0.95] font-extrabold tracking-[-0.05em]">{mode === "signup" ? "make it official." : "welcome back, legend."}</h1>
-              <button type="button" onClick={() => setStep(2)} className="flex h-16 cursor-pointer items-center justify-center gap-3 rounded-full border-[3px] border-ink bg-white text-lg font-extrabold text-ink shadow-hard">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>
-                Continue with Google
-              </button>
-              <div className="flex items-center gap-3 font-serif text-[22px] italic">
-                <span className="h-0.5 flex-1 bg-ink" />or<span className="h-0.5 flex-1 bg-ink" />
-              </div>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="phone" className="text-[15px] font-extrabold">your number</label>
-                <div className="flex items-center overflow-hidden rounded-[20px] border-[3px] border-ink bg-white focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-electric">
-                  <span className="flex self-stretch items-center border-r-[3px] border-ink bg-lime px-3.5 text-lg font-extrabold">+91</span>
-                  <input id="phone" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} className="min-w-0 flex-1 bg-transparent px-4 py-[18px] text-xl font-bold text-ink outline-none" />
-                </div>
-              </div>
-              <button type="submit" className={PRIMARY_BTN}>
-                send the OTP <ArrowCircle size={48} bg="#D4FF3F" color="#0B0B0F" icon="right" />
-              </button>
-              <p className="text-[13px] leading-normal text-zinc-700">
-                By continuing you agree to the <a href="#" className="underline">Terms</a> and <a href="#" className="underline">Privacy Policy</a>. We never spam. Pinky promise.
-              </p>
-            </form>
-          )}
-
-          {step === 2 && (
-            <form key="s2" className="anim-in flex flex-col gap-[18px]" onSubmit={(e) => { e.preventDefault(); verify(); }}>
-              <h1 className="flex flex-col">
-                <span className="font-display text-[54px] leading-[0.95] font-extrabold tracking-[-0.05em]">check your texts.</span>
-                <span className="font-serif text-[32px] font-normal italic">6 digits. no pressure.</span>
-              </h1>
-              <fieldset>
-                <legend className="mb-2 text-[15px] font-extrabold">OTP sent to +91 {shownPhone}</legend>
-                <OtpInput value={otp} onChange={setOtp} />
-              </fieldset>
-              <span className="text-sm font-semibold">
-                didn't get it? <button type="button" className="cursor-pointer text-sm font-extrabold text-ink underline">resend in 0:27</button>
+        <div className="flex flex-wrap items-stretch gap-12">
+          {/* ── Left: the hype ── */}
+          <section className="relative flex min-w-0 flex-[1_1_520px] flex-col">
+            <span className="-rotate-3 self-start rounded-full bg-pink px-3.5 py-1.5 text-[13px] font-extrabold text-[#07070A]">it&apos;s giving main character</span>
+            <h1 className="mt-[22px] flex flex-col">
+              <span className="font-serif text-[clamp(52px,5.6vw,88px)] leading-[0.9] font-normal italic">no more excuses.</span>
+              <span className="anim-flicker -ml-[0.04em] font-display text-[clamp(130px,15vw,230px)] leading-[0.78] font-extrabold tracking-[-0.085em] text-lime [text-shadow:6px_6px_0_#2F5BFF]">lock</span>
+              <span className="-ml-[0.04em] font-display text-[clamp(130px,15vw,230px)] leading-[0.78] font-extrabold tracking-[-0.085em] text-transparent [-webkit-text-stroke:3px_#FFFFFF]">
+                in<span className="text-pink [-webkit-text-stroke:0]">.</span>
               </span>
-              <button type="submit" className={PRIMARY_BTN}>
-                verify me
-                <span className="flex size-12 items-center justify-center rounded-full bg-lime text-ink">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg>
-                </span>
-              </button>
-              <button type="button" onClick={() => setStep(1)} className="cursor-pointer self-start font-serif text-[22px] text-ink italic">← wrong number?</button>
-            </form>
-          )}
+            </h1>
+            <p className="mt-[26px] max-w-[460px] text-lg leading-normal text-zinc-400">One account. Daily drops, aura, quests and a district to carry. The JKSSB grind, but make it fun.</p>
 
-          {step === 3 && (
-            <form key="s3" className="anim-in flex flex-col gap-[18px]" onSubmit={(e) => { e.preventDefault(); router.push("/dashboard"); }}>
-              <h1 className="flex flex-wrap items-baseline gap-x-3">
-                <span className="font-display text-[54px] leading-[0.95] font-extrabold tracking-[-0.05em]">vibe</span>
-                <span className="font-serif text-[54px] leading-[0.95] font-normal italic">check.</span>
-              </h1>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="name" className="text-[15px] font-extrabold">what do we call you?</label>
-                <input id="name" type="text" autoComplete="given-name" placeholder="your first name" className={`rounded-[20px] border-[3px] border-ink bg-white p-4 text-[19px] font-bold text-ink ${FIELD}`} />
-              </div>
-              <div className="flex flex-col gap-2">
-                <label htmlFor="district" className="text-[15px] font-extrabold">rep your district <span className="font-semibold">(this is for the league, it matters)</span></label>
-                <select id="district" className={`rounded-[20px] border-[3px] border-ink bg-white p-4 text-[19px] font-bold text-ink ${FIELD}`}>
-                  {DISTRICTS.map((d) => <option key={d}>{d}</option>)}
-                </select>
-              </div>
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-[15px] font-extrabold">what's the goal?</legend>
-                <div className="flex flex-wrap gap-2">
-                  {GOAL_EXAMS.map((e) => (
-                    <button key={e} type="button" onClick={() => setExam(e)} aria-pressed={exam === e} className={`min-h-11 cursor-pointer rounded-full border-[2.5px] border-ink px-4 text-sm font-extrabold text-ink ${exam === e ? "-rotate-3 bg-pink shadow-hard-sm" : "bg-white"}`}>{e}</button>
-                  ))}
+            <div className="relative mt-[18px] min-h-[300px] flex-1">
+              <div className="absolute top-6 left-0 flex items-end gap-1.5">
+                <Chinu width={138} outline="#FFFFFF" shades mood="smirk" label="Chinu, the Chinar leaf mascot, wearing sunglasses" className="anim-wiggle" />
+                <div className="mb-24 -rotate-3 rounded-[22px_22px_22px_4px] bg-white px-4 py-3 text-[#07070A] shadow-[4px_4px_0_#D4FF3F]" aria-live="polite">
+                  <span className="font-display text-[21px] font-extrabold tracking-[-0.02em]">{chinuSays}</span>
                 </div>
-              </fieldset>
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-[15px] font-extrabold">how locked in are we?</legend>
-                <div className="grid grid-cols-3 gap-2">
-                  {GOALS.map((g) => {
-                    const on = goal === g.id;
-                    return (
-                      <button key={g.id} type="button" onClick={() => setGoal(g.id)} aria-pressed={on} className={`flex cursor-pointer flex-col items-start gap-1 rounded-[20px] border-[3px] border-ink p-3.5 text-left text-ink ${on ? "-rotate-[1.5deg] shadow-[4px_4px_0_#0B0B0F]" : "bg-white"}`} style={on ? { background: g.color } : undefined}>
-                        <span className="font-display text-xl leading-none font-extrabold">{g.label}</span>
-                        <span className="text-xs font-bold">{g.sub}</span>
+              </div>
+              <span className="absolute top-0 right-[8%] rotate-[7deg] rounded-2xl border-[2.5px] border-white bg-electric px-3.5 py-2 font-display text-lg font-extrabold">dark mode supremacy</span>
+              <span className="absolute top-[104px] right-[22%] -rotate-6 rounded-2xl bg-lime px-3.5 py-2 text-[15px] font-extrabold text-[#07070A]">free. no cap.</span>
+              <span className="absolute bottom-[26px] left-[4%] -rotate-[4deg] rounded-2xl border-[1.5px] border-pink bg-[#0F0F14] px-3.5 py-2 text-[15px] font-extrabold text-pink">rep your district</span>
+              <Burst size={132} fill="#FF8AD1" stroke={VOID} className="absolute! right-[6%] bottom-0">
+                <span className="font-display text-[28px] leading-none font-extrabold">+50</span>
+                <span className="text-[11px] font-extrabold tracking-[0.06em]">AURA FOR<br />JOINING</span>
+              </Burst>
+            </div>
+          </section>
+
+          {/* ── Right: the form ── */}
+          <section className="flex min-w-0 flex-[1_1_500px] items-center justify-center">
+            <div className="relative w-full max-w-[540px]">
+              <div aria-hidden="true" className="absolute inset-0 translate-x-2.5 translate-y-2.5 rounded-[40px] bg-lime" />
+              <div className="relative flex flex-col gap-[22px] rounded-[40px] border-[2.5px] border-lime bg-[#111116] p-[clamp(22px,3vw,36px)]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div role="group" aria-label="Sign up or log in" className="flex gap-1 rounded-full border-[1.5px] border-zinc-800 p-1" style={{ background: VOID }}>
+                    {(["signup", "login"] as const).map((id) => (
+                      <button key={id} type="button" aria-pressed={mode === id} onClick={() => switchMode(id)} className={`min-h-[42px] cursor-pointer rounded-full px-[18px] text-sm font-extrabold ${mode === id ? "bg-lime text-[#07070A]" : "text-zinc-300"}`}>
+                        {id === "signup" ? "new here" : "been here"}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+                  <span className="font-serif text-xl text-zinc-400 italic">step {step} of {total}</span>
                 </div>
-              </fieldset>
-              <button type="submit" className="flex h-[68px] cursor-pointer items-center justify-between rounded-full border-[3px] border-ink bg-lime pr-[9px] pl-[26px] font-display text-[22px] font-extrabold text-ink shadow-hard">
-                start my study era <ArrowCircle size={48} />
-              </button>
-            </form>
-          )}
 
-          <p className="text-xs text-zinc-600">
-            An independent practice platform, not affiliated with JKSSB. <Link href="/" className="underline">Back to home</Link>
-          </p>
+                <div className="flex flex-col gap-2">
+                  <div className="flex justify-between text-xs font-extrabold tracking-[0.12em] text-zinc-400">
+                    <span>LOADING YOUR ERA<span className="anim-blink">_</span></span>
+                    <span className="text-lime">{pct}%</span>
+                  </div>
+                  <div role="progressbar" aria-label="Sign-up progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2.5 overflow-hidden rounded-full bg-[#1F1F27]">
+                    <div className="h-full rounded-full bg-lime shadow-[0_0_12px_rgba(212,255,63,0.6)] transition-[width] duration-300" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+
+                {step === 1 && (
+                  <form key="s1" noValidate className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); sendOtp(); }}>
+                    <h2 className="font-display text-[50px] leading-[0.95] font-extrabold tracking-[-0.05em]">{isLogin ? "welcome back, legend." : "make it official."}</h2>
+                    <button type="button" onClick={google} className="flex h-[62px] cursor-pointer items-center justify-center gap-3 rounded-full bg-white text-[17px] font-extrabold text-[#07070A]">
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>
+                      Continue with Google
+                    </button>
+                    <div className="flex items-center gap-3 font-serif text-xl text-zinc-400 italic">
+                      <span className="h-[1.5px] flex-1 bg-zinc-800" />or use your number<span className="h-[1.5px] flex-1 bg-zinc-800" />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label htmlFor="su-phone" className={LABEL}>phone number</label>
+                      <div className="flex items-stretch gap-2">
+                        <span className="flex items-center rounded-[18px] bg-lime px-4 font-display text-[19px] font-extrabold text-[#07070A]">+91</span>
+                        <input id="su-phone" type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" value={phone} onChange={(e) => { setPhone(e.target.value); setError(""); }} aria-invalid={!!error} className={`${FIELD} min-w-0 flex-1 text-xl`} />
+                      </div>
+                      {error && <span role="alert" className="text-sm font-bold text-pink">{error}</span>}
+                    </div>
+                    <button type="submit" className={`${LIME_BTN} shadow-[0_0_0_3px_#111116,0_0_0_5px_#D4FF3F]`}>
+                      send the OTP <ArrowCircle size={48} bg={VOID} icon="right" />
+                    </button>
+                    <p className="text-[13px] leading-normal text-zinc-400">
+                      By continuing you agree to the <Link href="/terms" className="text-white underline">Terms</Link> and <Link href="/privacy" className="text-white underline">Privacy Policy</Link>. No passwords to forget. We never spam. Pinky promise.
+                    </p>
+                  </form>
+                )}
+
+                {step === 2 && (
+                  <form key="s2" className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); verify(); }}>
+                    <h2 className="flex flex-col">
+                      <span className="font-display text-[50px] leading-[0.95] font-extrabold tracking-[-0.05em]">check your texts.</span>
+                      <span className="font-serif text-[30px] font-normal text-pink italic">6 digits. no pressure.</span>
+                    </h2>
+                    <fieldset>
+                      <legend className="mb-2.5 text-sm font-extrabold text-zinc-300">
+                        sent to +91 {shownPhone}
+                        <button type="button" onClick={() => goTo(1)} className="ml-1.5 cursor-pointer text-lime underline">edit</button>
+                      </legend>
+                      <OtpInput value={otp} onChange={(v) => { setOtp(v); setError(""); }} />
+                      {error && <span role="alert" className="mt-2 block text-sm font-bold text-pink">{error}</span>}
+                    </fieldset>
+                    <span className="text-sm font-semibold text-zinc-400">
+                      didn&apos;t get it?{" "}
+                      {resendIn > 0 ? (
+                        <>resend in <span className="font-display font-extrabold text-white tabular-nums">0:{String(resendIn).padStart(2, "0")}</span></>
+                      ) : (
+                        <button type="button" onClick={() => { setResendIn(RESEND_SECONDS); toast("texts aren't connected yet. type any 6 digits."); }} className="cursor-pointer font-extrabold text-lime underline">resend the code</button>
+                      )}
+                    </span>
+                    <span className="rounded-2xl border-[1.5px] border-dashed border-zinc-700 px-4 py-3 text-sm font-bold text-zinc-300">Preview build: no text is sent. Type any 6 digits.</span>
+                    <button type="submit" className={LIME_BTN}>
+                      {isLogin ? "let me in" : "verify me"} <ArrowCircle size={48} bg={VOID} icon="right" />
+                    </button>
+                  </form>
+                )}
+
+                {step === 3 && (
+                  <form key="s3" className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); finish(); }}>
+                    <h2 className="flex flex-wrap items-baseline gap-x-3">
+                      <span className="font-display text-[50px] leading-[0.95] font-extrabold tracking-[-0.05em]">vibe</span>
+                      <span className="font-serif text-[50px] leading-[0.95] font-normal text-lime italic">check.</span>
+                    </h2>
+                    <div className="flex items-end gap-3.5">
+                      <div aria-hidden="true" className="flex size-16 shrink-0 -rotate-6 items-center justify-center rounded-full border-[3px] border-white font-display text-[28px] font-extrabold text-[#07070A]" style={{ background: avatar }}>
+                        {(name.trim()[0] ?? "Z").toUpperCase()}
+                      </div>
+                      <div className="flex flex-1 flex-col gap-2">
+                        <label htmlFor="su-name" className={LABEL}>what do we call you?</label>
+                        <input id="su-name" type="text" autoComplete="given-name" placeholder="your first name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD} />
+                      </div>
+                    </div>
+                    <div role="group" aria-label="Avatar colour" className="flex items-center gap-2">
+                      <span className="mr-1 text-[13px] font-extrabold text-zinc-400">avatar vibe:</span>
+                      {AVATARS.map(([label, c]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-label={`${label} avatar`}
+                          aria-pressed={avatar === c}
+                          onClick={() => setAvatar(c)}
+                          className={`size-9 cursor-pointer rounded-full border-2 ${avatar === c ? "scale-110 border-white shadow-[0_0_0_3px_#111116,0_0_0_5px_#FFFFFF]" : "border-zinc-800"}`}
+                          style={{ background: c }}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <label htmlFor="su-district" className={LABEL}>rep your district <span className="text-pink">(it counts for the league)</span></label>
+                      <select id="su-district" value={district} onChange={(e) => setDistrict(e.target.value)} className={FIELD}>
+                        {DISTRICTS.map((d) => <option key={d}>{d}</option>)}
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <span className={LABEL}>the goal</span>
+                      <div className="flex flex-wrap gap-2">
+                        {GOAL_EXAMS.map((e) => (
+                          <button key={e} type="button" aria-pressed={exam === e} onClick={() => setExam(e)} className={`min-h-11 cursor-pointer rounded-full border-2 px-4 text-sm font-extrabold ${exam === e ? "-rotate-3 border-pink bg-pink text-[#07070A]" : "border-zinc-700 text-white"}`}>
+                            {e}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <span className={LABEL}>how locked in are we?</span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {GOALS.map((g) => {
+                          const on = goal === g.id;
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => setGoal(g.id)}
+                              className={`flex cursor-pointer flex-col items-start gap-1 rounded-[20px] border-2 p-3.5 text-left ${on ? "-rotate-[1.5deg] text-[#07070A] shadow-[4px_4px_0_#FFFFFF]" : "border-zinc-800 text-white"}`}
+                              style={on ? { background: g.color, borderColor: g.color } : { background: VOID }}
+                            >
+                              <span className="font-display text-[19px] leading-none font-extrabold">{g.label}</span>
+                              <span className="text-xs font-bold">{g.sub}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <button type="submit" className={`${LIME_BTN} h-[68px] shadow-[0_0_0_3px_#111116,0_0_0_5px_#FF8AD1]`}>
+                      enter my study era <ArrowCircle size={48} bg={VOID} />
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          </section>
         </div>
-      </section>
+
+        <p className="text-center text-xs text-zinc-500">
+          CurryAF is an independent practice platform made in J&amp;K, not affiliated with JKSSB. <Link href="/" className="underline">Back to home</Link>
+        </p>
+      </div>
+
+      <div className="relative overflow-hidden border-t-[3px] bg-pink py-2.5 text-[#07070A]" style={{ borderColor: VOID }} aria-hidden="true">
+        <Marquee direction="right" className="font-serif text-[26px] italic" text="no boring PDFs · your district is watching · topper arc loading · it's giving study era ·" />
+      </div>
     </div>
   );
 }

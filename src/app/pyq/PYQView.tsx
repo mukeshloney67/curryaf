@@ -4,12 +4,36 @@ import Link from "next/link";
 import { useState } from "react";
 import { SiteFooter, SiteNav } from "@/components/site";
 import { Chinu } from "@/components/ui";
+import { SAVABLE_QUESTIONS } from "@/data/bank";
 import { PYQ_EXAMS, PYQ_TOPICS } from "@/data/sample";
+import { practiceHref } from "@/lib/query";
 
 const TOPIC_COLORS = ["#D4FF3F", "#FFFFFF", "#FF8AD1", "#B9A6FF", "#FFFFFF", "#D4FF3F", "#FF6A2B", "#FFFFFF"];
 
+/** Sample question bank for search and "browse with answers" until real papers are loaded. */
+const BANK = SAVABLE_QUESTIONS.filter((q) => !q.q.startsWith("["));
+
+function Answers({ items }: { items: typeof BANK }) {
+  return (
+    <ul className="flex flex-col gap-2">
+      {items.map((x) => (
+        <li key={x.id} className="rounded-[16px] border-2 border-ink bg-cream px-4 py-3 text-ink">
+          <span className="block text-sm font-extrabold">{x.q}</span>
+          <span className="mt-1 block text-sm leading-normal">
+            <strong>{x.a}.</strong> {x.why}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function PYQView() {
   const [exam, setExam] = useState(PYQ_EXAMS[0]);
+  const [browsing, setBrowsing] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const found = term ? BANK.filter((x) => `${x.q} ${x.a} ${x.why}`.toLowerCase().includes(term)) : [];
 
   const papers = [
     { title: `${exam} · Shift 1`, meta: "Full paper · timed replay available", score: "71%" },
@@ -44,9 +68,19 @@ export default function PYQView() {
                 id="pyq-search"
                 type="search"
                 placeholder="try “Zoji La” or “Article 370”"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
                 className="w-full rounded-full border-[3px] border-white bg-white py-[18px] pr-5 pl-[52px] text-[17px] font-semibold text-ink focus:outline-[3px] focus:outline-offset-[3px] focus:outline-lime"
               />
             </div>
+            {term && (
+              <div className="flex max-h-[340px] flex-col gap-2 overflow-auto" aria-live="polite">
+                <span className="text-[13px] font-bold text-zinc-300">
+                  {found.length === 0 ? `nothing for “${search.trim()}” in the sample questions yet.` : `${found.length} found in the sample questions`}
+                </span>
+                <Answers items={found} />
+              </div>
+            )}
           </div>
         </header>
       </div>
@@ -60,7 +94,7 @@ export default function PYQView() {
               <button
                 key={e}
                 type="button"
-                onClick={() => setExam(e)}
+                onClick={() => { setExam(e); setBrowsing(null); }}
                 aria-pressed={on}
                 className={`min-h-[46px] cursor-pointer rounded-full border-[2.5px] border-ink px-[18px] text-[15px] font-extrabold ${on ? "-rotate-2 bg-ink text-lime shadow-[3px_3px_0_#FF8AD1]" : "bg-white text-ink"}`}
               >
@@ -85,9 +119,17 @@ export default function PYQView() {
                 </span>
                 {p.score && <span className="rounded-full border-2 border-ink bg-lime px-3 py-1 text-[13px] font-extrabold">solved · {p.score}</span>}
                 <span className="flex flex-wrap gap-2">
-                  <Link href="/quiz" className="flex min-h-11 items-center rounded-full bg-ink px-4 text-sm font-extrabold text-lime">solve timed</Link>
-                  <a href="#" className="flex min-h-11 items-center rounded-full border-2 border-ink px-4 text-sm font-extrabold">browse with answers</a>
+                  <Link href={`/exam?test=${encodeURIComponent(p.title)}`} className="flex min-h-11 items-center rounded-full bg-ink px-4 text-sm font-extrabold text-lime">solve timed</Link>
+                  <button type="button" aria-expanded={browsing === i} onClick={() => setBrowsing(browsing === i ? null : i)} className={`flex min-h-11 cursor-pointer items-center rounded-full border-2 border-ink px-4 text-sm font-extrabold ${browsing === i ? "bg-lime" : ""}`}>
+                    {browsing === i ? "hide answers" : "browse with answers"}
+                  </button>
                 </span>
+                {browsing === i && (
+                  <div className="anim-in flex w-full flex-col gap-2">
+                    <span className="text-[13px] font-bold text-zinc-600">Sample questions. This paper&apos;s own questions load with the content database.</span>
+                    <Answers items={BANK.slice(i * 4, i * 4 + 4)} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -120,16 +162,16 @@ export default function PYQView() {
         </h2>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
           {PYQ_TOPICS.map(([subject, name], i) => (
-            <a
+            <Link
               key={name}
-              href="#"
+              href={practiceHref(name, subject === "Static GK" ? "static" : undefined)}
               className="flex min-h-40 flex-col gap-2 rounded-[26px] border-[3px] border-ink p-5 shadow-[4px_4px_0_#0B0B0F] transition-transform duration-200 hover:-translate-y-[3px] hover:-rotate-[1.5deg] motion-reduce:hover:transform-none"
               style={{ background: TOPIC_COLORS[i % TOPIC_COLORS.length] }}
             >
               <span className="text-xs font-extrabold tracking-[0.1em]">{subject.toUpperCase()}</span>
               <span className="mt-auto font-display text-2xl leading-[1.05] font-extrabold tracking-[-0.03em]">{name}</span>
               <span className="text-sm font-bold">[N] past questions</span>
-            </a>
+            </Link>
           ))}
         </div>
       </section>

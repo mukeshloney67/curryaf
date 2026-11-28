@@ -1,8 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import ProfileAvatar from "@/components/ProfileAvatar";
+import { toast } from "@/components/toast";
 import { ArrowCircle, Chinu, Flame, Logo, Sparkle } from "@/components/ui";
+import { useStored } from "@/lib/store";
+import { useProfile } from "@/lib/user";
+import TopicSearch from "./TopicSearch";
 
 const ICONS = {
   home: "M4 11l8-7 8 7v9h-5v-6h-6v6H4z",
@@ -12,6 +16,7 @@ const ICONS = {
   pyq: "M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6",
   league: "M8 4h8v5a4 4 0 0 1-8 0zM12 13v4M8 20h8",
   saved: "M6 3h12v18l-6-4-6 4z",
+  stats: "M5 20V10M12 20V4M19 20v-7",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12h2M3 12h2M12 3v2M12 19v2M17 7l1.5-1.5M5.5 18.5L7 17M17 17l1.5 1.5M5.5 5.5L7 7",
 };
 
@@ -22,8 +27,9 @@ const SIDE_NAV: [keyof typeof ICONS, string, string][] = [
   ["mocks", "mock tests", "/mock-tests"],
   ["pyq", "PYQs", "/pyq"],
   ["league", "district league", "/league"],
-  ["saved", "saved", "#"],
-  ["settings", "settings", "#"],
+  ["stats", "my stats", "/stats"],
+  ["saved", "saved", "/saved"],
+  ["settings", "settings", "/profile"],
 ];
 
 const QUESTS = [
@@ -32,6 +38,8 @@ const QUESTS = [
   { id: "topic", label: "10 Qs of J&K polity", reward: "+80" },
 ];
 
+const mistakesHref = (topic: string) => `/quiz?mode=mistakes&topic=${encodeURIComponent(topic)}`;
+
 const LS = [
   { topic: "J&K polity: key dates", n: 3 },
   { topic: "Districts & lakes", n: 2 },
@@ -39,23 +47,26 @@ const LS = [
 ];
 
 export default function DashboardView() {
-  const [done, setDone] = useState<Record<string, boolean>>({ drop: false, fix: true, topic: false });
+  const [done, setDone] = useStored<Record<string, boolean>>("quests", { drop: false, fix: true, topic: false });
   const n = Object.values(done).filter(Boolean).length;
+  const [profile] = useProfile();
+  const [seat, setSeat] = useStored("sunday-seat", false);
+
+  function reserve() {
+    setSeat(!seat);
+    toast(seat ? "seat released. you can reserve again any time before Sunday." : "seat saved on this device. see you Sunday.");
+  }
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-ink text-white">
       <header className="border-b-[1.5px] border-zinc-800">
         <div className="mx-auto flex max-w-[1400px] flex-wrap items-center gap-4 px-[clamp(16px,3vw,36px)] py-4">
           <Logo size={24} />
-          <div className="relative max-w-[520px] min-w-0 flex-[1_1_260px]">
-            <label htmlFor="search" className="sr-only">Search topics</label>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" strokeWidth={2.4} strokeLinecap="round" aria-hidden="true" className="absolute top-1/2 left-4 -translate-y-1/2"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
-            <input id="search" type="search" placeholder="search any topic, fr" className="w-full rounded-full border-[1.5px] border-zinc-700 bg-zinc-900 py-3 pr-4 pl-11 text-[15px] font-semibold text-white focus:outline-[3px] focus:outline-offset-2 focus:outline-lime" />
-          </div>
+          <TopicSearch />
           <div className="ml-auto flex items-center gap-2.5">
-            <span className="flex items-center gap-1.5 rounded-full bg-lilac px-3.5 py-2 font-display text-base font-extrabold text-ink"><Sparkle size={16} />1,240 aura</span>
-            <span className="flex -rotate-3 items-center gap-1 rounded-full bg-orange px-3.5 py-2 font-display text-base font-extrabold text-ink" aria-label="8 day streak"><Flame />8</span>
-            <span className="flex size-11 items-center justify-center rounded-full border-[3px] border-white bg-pink font-display text-lg font-extrabold text-ink" aria-label="Your profile">Z</span>
+            <Link href="/stats" className="flex min-h-11 items-center gap-1.5 rounded-full bg-lilac px-3.5 py-2 font-display text-base font-extrabold text-ink"><Sparkle size={16} />1,240 aura</Link>
+            <Link href="/stats" className="flex min-h-11 -rotate-3 items-center gap-1 rounded-full bg-orange px-3.5 py-2 font-display text-base font-extrabold text-ink" aria-label="8 day streak. See your stats."><Flame />8</Link>
+            <ProfileAvatar />
           </div>
         </div>
       </header>
@@ -72,14 +83,14 @@ export default function DashboardView() {
             <span className="absolute -top-3.5 right-3.5 rotate-[8deg] rounded-full border-[3px] border-ink bg-lime px-2.5 py-0.5 font-display text-sm font-extrabold">PRO</span>
             <span className="font-serif text-[30px] leading-none italic">go pro.</span>
             <span className="text-[13px] leading-[1.45] font-semibold">Every mock, monthly PDFs, unlimited fix-my-Ls. Lowkey worth it.</span>
-            <a href="/pricing" className="mt-1 flex min-h-11 items-center self-start rounded-full bg-ink px-4 text-[13px] font-extrabold text-white">[YOUR PRICE] / month</a>
+            <Link href="/pricing" className="mt-1 flex min-h-11 items-center self-start rounded-full bg-ink px-4 text-[13px] font-extrabold text-white">[YOUR PRICE] / month</Link>
           </div>
         </nav>
 
         <main className="flex min-w-0 flex-[999_1_640px] flex-col gap-[22px]">
           <div className="relative flex flex-wrap items-end justify-between gap-3.5">
-            <h1 className="flex flex-col">
-              <span className="font-display text-[clamp(56px,6vw,92px)] leading-[0.88] font-extrabold tracking-[-0.06em]">yo zoya,</span>
+            <h1 className="flex min-w-0 flex-col break-words">
+              <span className="font-display text-[clamp(56px,6vw,92px)] leading-[0.88] font-extrabold tracking-[-0.06em]">yo {profile.name.trim().split(" ")[0].toLowerCase() || "zoya"},</span>
               <span className="font-serif text-[clamp(40px,4.4vw,66px)] leading-none font-normal text-lime italic">it's giving topper era.</span>
             </h1>
             <div className="flex flex-wrap gap-2">
@@ -133,7 +144,7 @@ export default function DashboardView() {
           </div>
 
           <div className="flex flex-wrap gap-5">
-            <div className="flex min-w-0 flex-[1_1_260px] -rotate-1 flex-col gap-2.5 rounded-[32px] border-[3px] border-white bg-orange p-[22px] text-ink">
+            <Link href="/stats" className="flex min-w-0 flex-[1_1_260px] -rotate-1 flex-col gap-2.5 rounded-[32px] border-[3px] border-white bg-orange p-[22px] text-ink">
               <span className="font-serif text-[28px] leading-none italic">on fire</span>
               <span className="flex items-baseline gap-2">
                 <span className="font-display text-[84px] leading-[0.85] font-extrabold tracking-[-0.07em]">8</span>
@@ -145,9 +156,9 @@ export default function DashboardView() {
                 ))}
               </div>
               <span className="text-[13px] font-bold">don't break the chain, bestie.</span>
-            </div>
+            </Link>
 
-            <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-2.5 rounded-[32px] border-[3px] border-white bg-lilac p-[22px] text-ink">
+            <Link href="/stats" className="flex min-w-0 flex-[1_1_260px] flex-col gap-2.5 rounded-[32px] border-[3px] border-white bg-lilac p-[22px] text-ink">
               <span className="font-serif text-[28px] leading-none italic">aura level</span>
               <span className="font-display text-[84px] leading-[0.85] font-extrabold tracking-[-0.07em]">07</span>
               <div className="h-3.5 overflow-hidden rounded-full border-[2.5px] border-ink bg-white"><div className="h-full w-[83%] bg-ink" /></div>
@@ -158,7 +169,7 @@ export default function DashboardView() {
                 <span className="rounded-full border-2 border-ink bg-pink px-2.5 py-[3px] text-xs font-extrabold">J&amp;K nerd</span>
                 <span className="rounded-full border-2 border-dashed border-ink px-2.5 py-[3px] text-xs font-extrabold">speedrunner · locked</span>
               </div>
-            </div>
+            </Link>
 
             <div className="flex min-w-0 flex-[1_1_260px] rotate-1 flex-col gap-1.5 rounded-[32px] border-[3px] border-white bg-pink p-[22px] text-ink">
               <span className="font-serif text-[28px] leading-none italic">Patwari exam in</span>
@@ -170,7 +181,7 @@ export default function DashboardView() {
           </div>
 
           <div className="flex flex-wrap gap-5">
-            <div className="flex min-w-0 flex-[1_1_340px] flex-col gap-2 overflow-hidden rounded-[32px] border-[3px] border-white bg-electric px-[22px] pt-[22px]">
+            <Link href="/league" className="flex min-w-0 flex-[1_1_340px] flex-col gap-2 overflow-hidden rounded-[32px] border-[3px] border-white bg-electric px-[22px] pt-[22px]">
               <span className="font-serif text-[32px] leading-none italic">district league</span>
               <span className="text-sm font-semibold text-mist">Srinagar is #2. Jammu is [XP] ahead. it's on.</span>
               <div className="mt-2.5 flex h-[140px] items-end gap-2">
@@ -186,7 +197,7 @@ export default function DashboardView() {
                   </div>
                 ))}
               </div>
-            </div>
+            </Link>
 
             <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5 rounded-[32px] border-[3px] border-zinc-700 bg-zinc-900 p-[22px]">
               <span className="text-xs font-extrabold tracking-[0.14em] text-lime">ALL-J&amp;K LIVE MOCK</span>
@@ -198,18 +209,19 @@ export default function DashboardView() {
                   </span>
                 ))}
               </div>
-              <Link href="/mock-tests" className="mt-auto flex min-h-[50px] items-center justify-center rounded-full bg-lime font-display text-lg font-extrabold text-ink">seat reserved ✓</Link>
+              <button type="button" aria-pressed={seat} onClick={reserve} className="mt-auto flex min-h-[50px] cursor-pointer items-center justify-center rounded-full bg-lime font-display text-lg font-extrabold text-ink">{seat ? "seat reserved ✓" : "reserve my seat"}</button>
             </div>
 
             <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-2.5 rounded-[32px] border-[3px] border-white bg-white p-[22px] text-ink">
               <span className="font-serif text-[32px] leading-none italic">your Ls this week</span>
               {LS.map((l) => (
-                <div key={l.topic} className="flex items-center gap-2.5 rounded-2xl border-2 border-ink px-3 py-2.5">
+                <Link key={l.topic} href={mistakesHref(l.topic)} className="flex items-center gap-2.5 rounded-2xl border-2 border-ink px-3 py-2.5 hover:bg-cream">
                   <span className="flex-1 text-sm font-bold">{l.topic}</span>
                   <span className="rounded-full border-2 border-ink bg-pink px-[9px] py-px font-display text-sm font-extrabold">{l.n}</span>
-                </div>
+                </Link>
               ))}
-              <Link href="/quiz" className="mt-auto flex min-h-[50px] items-center justify-center rounded-full bg-ink font-display text-lg font-extrabold text-white">turn Ls into Ws</Link>
+              <Link href="/quiz?mode=mistakes" className="mt-auto flex min-h-[50px] items-center justify-center rounded-full bg-ink font-display text-lg font-extrabold text-white">turn Ls into Ws</Link>
+              <Link href="/weak-spot" className="flex min-h-11 items-center justify-center rounded-full border-[2.5px] border-ink bg-orange text-sm font-extrabold">or cook a weak spot mock →</Link>
             </div>
           </div>
           <p className="text-xs text-zinc-500">Streak, aura, league and countdown figures are sample data for the design.</p>

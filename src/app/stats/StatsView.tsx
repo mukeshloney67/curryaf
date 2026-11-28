@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import ProfileAvatar from "@/components/ProfileAvatar";
 import { SiteFooter } from "@/components/site";
 import { Logo } from "@/components/ui";
 import { DAILY_SCORES_30, HEATMAP_COUNTS, HEATMAP_WEEKS, SUBJECT_ACCURACY, TOPIC_STATS, type TopicStatus } from "@/data/sample";
@@ -53,7 +54,7 @@ export default function StatsView() {
             <Link href="/mock-tests">Mock Tests</Link>
             <Link href="/league">District League</Link>
           </div>
-          <span className="flex size-11 items-center justify-center rounded-full border-[3px] border-white bg-pink font-display text-lg font-extrabold text-ink">Z</span>
+          <ProfileAvatar />
         </nav>
 
         <header className="page-wrap flex flex-col gap-7 pt-11 pb-[60px]">
@@ -206,7 +207,7 @@ export default function StatsView() {
         <div className={CARD}>
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 className="font-display text-[28px] font-extrabold tracking-[-0.03em]">Topic by topic</h2>
-            <Link href="/jk-gk" className="text-sm font-extrabold underline underline-offset-[3px]">practise weak topics →</Link>
+            <Link href="/jk-gk?topic=pol#topic-detail" className="text-sm font-extrabold underline underline-offset-[3px]">practise weak topics →</Link>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] border-collapse text-[15px]">

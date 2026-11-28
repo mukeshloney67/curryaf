@@ -7,11 +7,15 @@ import { ArrowCircle, ArrowUpRight, Chinu, Grain } from "@/components/ui";
 import { CA_CATEGORY_COLORS, CA_DAYS, CA_ONE_LINERS, CA_STORIES, LEAGUE_TOP3 } from "@/data/sample";
 
 const CATEGORIES = ["All", "J&K", "National", "International", "Economy", "Sports", "Schemes"];
+const TODAY = 27; // The only day with sample stories so far.
+const WEEKDAYS: Record<string, string> = { SAT: "saturday", SUN: "sunday", MON: "monday", TUE: "tuesday", WED: "wednesday", THU: "thursday", FRI: "friday" };
 
 export default function CurrentAffairsView() {
-  const [day, setDay] = useState(27);
+  const [day, setDay] = useState(TODAY);
   const [cat, setCat] = useState("All");
-  const stories = cat === "All" ? CA_STORIES : CA_STORIES.filter((s) => s.cat === cat);
+  const weekday = WEEKDAYS[CA_DAYS.find((d) => d.num === day)!.dow];
+  const isToday = day === TODAY;
+  const stories = !isToday ? [] : cat === "All" ? CA_STORIES : CA_STORIES.filter((s) => s.cat === cat);
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -21,12 +25,12 @@ export default function CurrentAffairsView() {
         <Grain id="grain-ca" />
         <div className="page-wrap relative flex flex-wrap items-end justify-between gap-8 pt-9 pb-10">
           <div className="flex min-w-0 flex-[1_1_520px] flex-col gap-1.5">
-            <Breadcrumb items={[{ label: "Current Affairs", href: "/current-affairs" }, { label: "November 2026", href: "/current-affairs" }, { label: "27 Nov" }]} />
+            <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "Current Affairs" }, { label: `${day} Nov 2026` }]} />
             <h1 className="mt-2 flex flex-wrap items-baseline gap-x-[18px]">
-              <span className="font-display text-[clamp(140px,17vw,250px)] leading-[0.78] font-extrabold tracking-[-0.08em]">27</span>
+              <span className="font-display text-[clamp(140px,17vw,250px)] leading-[0.78] font-extrabold tracking-[-0.08em]">{day}</span>
               <span className="flex flex-col">
                 <span className="font-serif text-[clamp(56px,6.5vw,96px)] leading-[0.9] font-normal italic">november</span>
-                <span className="font-display text-[22px] font-extrabold tracking-[-0.01em]">current affairs · friday</span>
+                <span className="font-display text-[22px] font-extrabold tracking-[-0.01em]">current affairs · {weekday}</span>
               </span>
             </h1>
             <div className="mt-[22px] flex flex-wrap gap-2" role="group" aria-label="Pick a day">
@@ -80,6 +84,17 @@ export default function CurrentAffairsView() {
             })}
           </div>
 
+          {stories.length === 0 && (
+            <div className="anim-in flex flex-col items-start gap-3 rounded-[28px] border-[3px] border-dashed border-ink bg-white px-6 py-[26px]" aria-live="polite">
+              <p className="font-serif text-[30px] leading-tight italic">
+                {isToday ? `no ${cat} stories today.` : `stories for ${day} november aren't loaded yet.`}
+              </p>
+              <button type="button" onClick={() => { setDay(TODAY); setCat("All"); }} className="min-h-11 cursor-pointer rounded-full bg-ink px-[18px] text-[15px] font-extrabold text-lime">
+                {isToday ? "show all stories" : "back to today"}
+              </button>
+            </div>
+          )}
+
           {stories.map((s, i) => (
             <article key={s.headline} className="flex items-start gap-5 rounded-[28px] border-[3px] border-ink bg-white px-6 py-[22px] shadow-hard">
               <span className="outline-num shrink-0 font-display text-[64px] leading-[0.85] font-extrabold tracking-[-0.06em]">{String(i + 1).padStart(2, "0")}</span>
@@ -107,9 +122,9 @@ export default function CurrentAffairsView() {
         <aside className="flex min-w-0 flex-[1_1_300px] flex-col gap-[22px]">
           <div className="flex flex-col gap-3 rounded-[28px] border-[3px] border-ink bg-pink p-[22px]">
             <h2 className="font-serif text-4xl leading-none font-normal italic">one-liners</h2>
-            <p className="text-sm font-semibold">Today's facts in a single line each, for last-minute revision.</p>
+            <p className="text-sm font-semibold">{isToday ? "Today's facts in a single line each, for last-minute revision." : `One-liners for ${day} November aren't loaded yet.`}</p>
             <ol className="flex flex-col gap-2">
-              {CA_ONE_LINERS.map((o) => (
+              {(isToday ? CA_ONE_LINERS : []).map((o) => (
                 <li key={o} className="rounded-[14px] border-2 border-ink bg-white px-3 py-[9px] text-sm leading-[1.4] font-semibold">{o}</li>
               ))}
             </ol>
@@ -122,7 +137,7 @@ export default function CurrentAffairsView() {
               <span className="font-serif text-[32px] font-normal text-lime italic">PDF</span>
             </h2>
             <p className="text-sm leading-normal text-zinc-300">The whole month's current affairs and one-liners in one printable file.</p>
-            <a href="/pricing" className="mt-1 flex min-h-11 items-center self-start rounded-full border-2 border-white px-[18px] text-sm font-bold">Get Pro · [YOUR PRICE]</a>
+            <Link href="/pricing" className="mt-1 flex min-h-11 items-center self-start rounded-full border-2 border-white px-[18px] text-sm font-bold">Get Pro · [YOUR PRICE]</Link>
           </div>
 
           <div className="flex flex-col gap-3 rounded-[28px] border-[3px] border-ink bg-electric p-[22px] text-white">

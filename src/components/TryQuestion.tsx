@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Burst, Check, Chinu, Cross } from "./ui";
 
@@ -44,8 +45,9 @@ export default function TryQuestion() {
               <button
                 key={o.key}
                 type="button"
-                onClick={() => picked === null && setPicked(o.key)}
-                className={`flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-full border-[3px] border-ink py-2 pr-4 pl-2 text-base font-extrabold text-ink transition-transform duration-150 ${look}`}
+                onClick={() => setPicked(o.key)}
+                disabled={revealed}
+                className={`flex min-h-14 w-full cursor-pointer disabled:cursor-default items-center gap-3 rounded-full border-[3px] border-ink py-2 pr-4 pl-2 text-base font-extrabold text-ink transition-transform duration-150 ${look}`}
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-ink font-serif text-[22px] italic text-lime">{o.key}</span>
                 <span className="flex-1 text-left">{o.text}</span>
@@ -59,6 +61,13 @@ export default function TryQuestion() {
             <p className="mt-1 rounded-2xl bg-cream px-3.5 py-3 text-sm leading-normal">
               <span className="font-serif text-xl italic">why:</span> Zoji La on the Srinagar–Leh highway (NH-1) links the Kashmir Valley with Ladakh. Snow closes it for part of every winter.
             </p>
+          )}
+
+          {revealed && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setPicked(null)} className="min-h-11 cursor-pointer rounded-full border-[2.5px] border-ink px-4 text-sm font-extrabold">try again</button>
+              <Link href="/quiz" className="flex min-h-11 flex-1 items-center justify-center rounded-full bg-ink px-4 text-sm font-extrabold text-lime">play today&apos;s drop →</Link>
+            </div>
           )}
         </div>
 
