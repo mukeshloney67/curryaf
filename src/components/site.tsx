@@ -1,18 +1,21 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Logo } from "./ui";
 
 export const NAV_ITEMS = [
   { label: "Current Affairs", href: "/current-affairs" },
   { label: "J&K GK", href: "/jk-gk" },
-  { label: "Static GK", href: "#" },
+  { label: "Static GK", href: "/static-gk" },
   { label: "Mock Tests", href: "/mock-tests" },
-  { label: "District League", href: "#" },
+  { label: "District League", href: "/league" },
 ];
 
 export function NavLinks({ active }: { active?: string }) {
+  // Pricing only shows in the bar while you're on it, as in the design.
+  const items = active === "Pricing" ? [...NAV_ITEMS, { label: "Pricing", href: "/pricing" }] : NAV_ITEMS;
   return (
     <div className="flex flex-wrap gap-x-[26px] gap-y-1.5 text-[15px] font-semibold">
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const on = item.label === active;
         return (
           <Link key={item.label} href={item.href} aria-current={on ? "page" : undefined} className={on ? "text-lime" : undefined}>
@@ -39,12 +42,12 @@ export function SiteNav({ active }: { active?: string }) {
   );
 }
 
-export function SiteFooter({ bordered = false }: { bordered?: boolean }) {
+export function SiteFooter({ bordered = false, extra }: { bordered?: boolean; extra?: ReactNode }) {
   return (
     <footer className={`bg-ink text-zinc-400 ${bordered ? "border-t-[1.5px] border-zinc-800" : ""}`}>
       <div className="page-wrap flex flex-wrap justify-between gap-4 py-9 text-sm">
         <span className="font-display text-[22px] font-extrabold text-white">curryaf</span>
-        <span>Made in Jammu &amp; Kashmir · Not affiliated with JKSSB</span>
+        <span>Made in Jammu &amp; Kashmir · Not affiliated with JKSSB{extra && <> · {extra}</>}</span>
       </div>
     </footer>
   );

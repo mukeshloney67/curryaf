@@ -122,7 +122,7 @@ export default function CurrentAffairsView() {
               <span className="font-serif text-[32px] font-normal text-lime italic">PDF</span>
             </h2>
             <p className="text-sm leading-normal text-zinc-300">The whole month's current affairs and one-liners in one printable file.</p>
-            <a href="#" className="mt-1 flex min-h-11 items-center self-start rounded-full border-2 border-white px-[18px] text-sm font-bold">Get Pro · [YOUR PRICE]</a>
+            <a href="/pricing" className="mt-1 flex min-h-11 items-center self-start rounded-full border-2 border-white px-[18px] text-sm font-bold">Get Pro · [YOUR PRICE]</a>
           </div>
 
           <div className="flex flex-col gap-3 rounded-[28px] border-[3px] border-ink bg-electric p-[22px] text-white">

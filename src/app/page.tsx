@@ -201,8 +201,8 @@ export default function LandingPage() {
           </div>
           <div className="nav-links flex flex-wrap gap-12 text-[15px]">
             {[
-              { head: "PRACTICE", links: [["Current Affairs", "/current-affairs"], ["J&K GK", "/jk-gk"], ["Static GK", "#"], ["PYQs", "#"], ["Mock Tests", "/mock-tests"]] },
-              { head: "CURRYAF", links: [["About", "#"], ["District League", "#"], ["Contact", "#"]] },
+              { head: "PRACTICE", links: [["Current Affairs", "/current-affairs"], ["J&K GK", "/jk-gk"], ["Static GK", "/static-gk"], ["PYQs", "/pyq"], ["Mock Tests", "/mock-tests"]] },
+              { head: "CURRYAF", links: [["About", "#"], ["District League", "/league"], ["Contact", "#"]] },
               { head: "LEGAL", links: [["Privacy", "#"], ["Terms", "#"], ["Refunds", "#"]] },
             ].map((col) => (
               <div key={col.head} className="flex flex-col gap-2.5">

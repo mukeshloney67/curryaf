@@ -143,7 +143,7 @@ export default function MocksView() {
                   </Link>
                 )}
                 {t.state === "pro" && (
-                  <a href="#" className="mt-auto flex min-h-[46px] items-center gap-2 self-start rounded-full border-[2.5px] border-current px-[18px] text-sm font-extrabold">
+                  <a href="/pricing" className="mt-auto flex min-h-[46px] items-center gap-2 self-start rounded-full border-[2.5px] border-current px-[18px] text-sm font-extrabold">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
                     unlock with Pro
                   </a>

@@ -20,8 +20,8 @@ const SIDE_NAV: [keyof typeof ICONS, string, string][] = [
   ["drop", "daily drop", "/quiz"],
   ["practice", "practice", "/jk-gk"],
   ["mocks", "mock tests", "/mock-tests"],
-  ["pyq", "PYQs", "#"],
-  ["league", "district league", "#"],
+  ["pyq", "PYQs", "/pyq"],
+  ["league", "district league", "/league"],
   ["saved", "saved", "#"],
   ["settings", "settings", "#"],
 ];
@@ -72,7 +72,7 @@ export default function DashboardView() {
             <span className="absolute -top-3.5 right-3.5 rotate-[8deg] rounded-full border-[3px] border-ink bg-lime px-2.5 py-0.5 font-display text-sm font-extrabold">PRO</span>
             <span className="font-serif text-[30px] leading-none italic">go pro.</span>
             <span className="text-[13px] leading-[1.45] font-semibold">Every mock, monthly PDFs, unlimited fix-my-Ls. Lowkey worth it.</span>
-            <a href="#" className="mt-1 flex min-h-11 items-center self-start rounded-full bg-ink px-4 text-[13px] font-extrabold text-white">[YOUR PRICE] / month</a>
+            <a href="/pricing" className="mt-1 flex min-h-11 items-center self-start rounded-full bg-ink px-4 text-[13px] font-extrabold text-white">[YOUR PRICE] / month</a>
           </div>
         </nav>
 
