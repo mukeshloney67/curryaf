@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { Logo } from "./ui";
+
+export const NAV_ITEMS = [
+  { label: "Current Affairs", href: "/current-affairs" },
+  { label: "J&K GK", href: "/jk-gk" },
+  { label: "Static GK", href: "#" },
+  { label: "Mock Tests", href: "/mock-tests" },
+  { label: "District League", href: "#" },
+];
+
+export function NavLinks({ active }: { active?: string }) {
+  return (
+    <div className="flex flex-wrap gap-x-[26px] gap-y-1.5 text-[15px] font-semibold">
+      {NAV_ITEMS.map((item) => {
+        const on = item.label === active;
+        return (
+          <Link key={item.label} href={item.href} aria-current={on ? "page" : undefined} className={on ? "text-lime" : undefined}>
+            {item.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Black top bar used on inner pages. */
+export function SiteNav({ active }: { active?: string }) {
+  return (
+    <div className="bg-ink text-white">
+      <nav aria-label="Main" className="nav-links page-wrap flex flex-wrap items-center justify-between gap-4 py-[18px]">
+        <Logo size={24} />
+        <NavLinks active={active} />
+        <Link href="/signup" className="flex min-h-11 items-center rounded-full bg-lime px-5 font-display text-base font-extrabold text-ink">
+          start free
+        </Link>
+      </nav>
+    </div>
+  );
+}
+
+export function SiteFooter({ bordered = false }: { bordered?: boolean }) {
+  return (
+    <footer className={`bg-ink text-zinc-400 ${bordered ? "border-t-[1.5px] border-zinc-800" : ""}`}>
+      <div className="page-wrap flex flex-wrap justify-between gap-4 py-9 text-sm">
+        <span className="font-display text-[22px] font-extrabold text-white">curryaf</span>
+        <span>Made in Jammu &amp; Kashmir · Not affiliated with JKSSB</span>
+      </div>
+    </footer>
+  );
+}
+
+export function Breadcrumb({ items }: { items: { label: string; href?: string }[] }) {
+  return (
+    <nav aria-label="Breadcrumb" className="text-sm font-bold">
+      {items.map((it, i) => (
+        <span key={it.label}>
+          {i > 0 && <span aria-hidden="true"> / </span>}
+          {it.href ? (
+            <Link href={it.href} className="underline underline-offset-[3px]">
+              {it.label}
+            </Link>
+          ) : (
+            it.label
+          )}
+        </span>
+      ))}
+    </nav>
+  );
+}

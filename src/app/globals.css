@@ -1,26 +1,80 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* ── CurryAF v3 · Maximal design tokens ───────────────────────────── */
+@theme {
+  --color-ink: #0b0b0f;
+  --color-cream: #f2efe6;
+  --color-lime: #d4ff3f;
+  --color-pink: #ff8ad1;
+  --color-orange: #ff6a2b;
+  --color-lilac: #b9a6ff;
+  --color-electric: #2f5bff;
+  --color-aqua: #7cf0ff;
+  --color-mango: #ffb443;
+  --color-mist: #e4e9ff;
+
+  --shadow-hard-sm: 3px 3px 0 #0b0b0f;
+  --shadow-hard: 5px 5px 0 #0b0b0f;
+  --shadow-hard-lg: 6px 6px 0 #0b0b0f;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-bricolage), sans-serif;
+  --font-serif: var(--font-instrument), serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Centered page column used by every section */
+@utility page-wrap {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 48px);
+}
+
+/* Hollow outlined numbers ("01", "02"...) */
+@utility outline-num {
+  color: transparent;
+  -webkit-text-stroke: 2px #0b0b0f;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #0b0b0f;
+  color: #0b0b0f;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.nav-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ── Motion ────────────────────────────────────────────────────────── */
+@keyframes q-marquee-left { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+@keyframes q-marquee-right { from { transform: translateX(-50%) } to { transform: translateX(0) } }
+@keyframes q-wiggle { 0%,100% { transform: rotate(-8deg) } 50% { transform: rotate(6deg) translateY(-6px) } }
+@keyframes q-spin { to { transform: rotate(360deg) } }
+@keyframes q-pulse { 0%,100% { transform: scale(1); opacity: 1 } 50% { transform: scale(1.6); opacity: .4 } }
+@keyframes q-pop { 0% { transform: scale(0) rotate(-30deg) } 70% { transform: scale(1.12) rotate(8deg) } 100% { transform: scale(1) rotate(-6deg) } }
+@keyframes q-in { 0% { transform: translateY(16px); opacity: 0 } 100% { transform: translateY(0); opacity: 1 } }
+@keyframes q-shake { 0%,100% { transform: translateX(0) } 20% { transform: translateX(-8px) } 40% { transform: translateX(8px) } 60% { transform: translateX(-5px) } 80% { transform: translateX(5px) } }
+@keyframes q-fall { 0% { transform: translateY(-60px) rotate(0deg) } 100% { transform: translateY(1200px) rotate(720deg) } }
+@keyframes q-float { 0%,100% { transform: rotate(-6deg) translateY(0) } 50% { transform: rotate(-4deg) translateY(-8px) } }
+
+.anim-marquee-left { display: flex; width: max-content; animation: q-marquee-left 22s linear infinite }
+.anim-marquee-right { display: flex; width: max-content; animation: q-marquee-right 26s linear infinite }
+.anim-wiggle { animation: q-wiggle 3.2s ease-in-out infinite }
+.anim-spin { animation: q-spin 18s linear infinite }
+.anim-pulse { animation: q-pulse 1.4s ease-in-out infinite }
+.anim-pop { animation: q-pop 420ms cubic-bezier(.3,1.6,.5,1) forwards }
+.anim-in { animation: q-in 360ms ease-out both }
+.anim-shake { animation: q-shake 420ms ease-in-out }
+.anim-confetti { position: absolute; top: 0; animation: q-fall 2.6s cubic-bezier(.2,.6,.4,1) forwards }
+.anim-float { animation: q-float 4s ease-in-out infinite }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-marquee-left, .anim-marquee-right, .anim-wiggle, .anim-spin, .anim-pulse,
+  .anim-in, .anim-shake, .anim-float { animation: none }
+  .anim-pop { animation: none; transform: rotate(-6deg) }
+  .anim-confetti { display: none }
 }

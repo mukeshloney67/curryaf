@@ -11,6 +11,8 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
+  // Copy is full of apostrophes ("it's giving", "don't"); escaping them all hurts readability.
+  { rules: { "react/no-unescaped-entities": "off" } },
   {
     ignores: [
       "node_modules/**",
