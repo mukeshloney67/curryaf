@@ -10,6 +10,7 @@ import { useMockResults } from "@/lib/progress";
 import { setQuery, WithQuery } from "@/lib/query";
 import { showSection } from "@/lib/scroll";
 import { useStored } from "@/lib/store";
+import { unlocks, usePlan } from "@/lib/user";
 
 const TYPES = ["All", "Full", "Sectional", "PYQ"];
 const EXAM_FILTERS = ["All exams", ...EXAMS];
@@ -53,6 +54,7 @@ function Mocks({ examParam }: { examParam: string | null }) {
   const setExam = (e: string) => setQuery("exam", e);
   const [seat, setSeat] = useStored("sunday-seat", false);
   const [results] = useMockResults();
+  const [plan] = usePlan();
   const [reportFor, setReportFor] = useState<string | null>(null);
   // Opens on a mock the student has actually taken, if there is one.
   const report = MOCKS.find((t) => t.title === reportFor) ?? MOCKS.find((t) => results[t.title]) ?? MOCKS[0];
@@ -143,7 +145,7 @@ function Mocks({ examParam }: { examParam: string | null }) {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-5">
           {tests.map((t) => {
             const taken = results[t.title];
-            const state = taken ? "done" : t.state;
+            const state = taken ? "done" : t.state === "pro" && unlocks(plan, t.exam) ? "new" : t.state;
             const dark = t.type === "PYQ";
             return (
               <article key={t.title} className="relative flex min-h-[290px] flex-col gap-2 rounded-[30px] border-[3px] border-ink p-6 shadow-hard" style={{ background: TYPE_BG[t.type], color: dark ? "#FFFFFF" : "#0B0B0F" }}>
@@ -181,9 +183,9 @@ function Mocks({ examParam }: { examParam: string | null }) {
                   </Link>
                 )}
                 {state === "pro" && (
-                  <Link href="/pricing" className="mt-auto flex min-h-[46px] items-center gap-2 self-start rounded-full border-[2.5px] border-current px-[18px] text-sm font-extrabold">
+                  <Link href={`/checkout?plan=pack&exam=${encodeURIComponent(t.exam)}`} className="mt-auto flex min-h-[46px] items-center gap-2 self-start rounded-full border-[2.5px] border-current px-[18px] text-sm font-extrabold">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-                    unlock with Pro
+                    unlock with Pro or the {t.exam} pack
                   </Link>
                 )}
               </article>

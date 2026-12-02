@@ -5,7 +5,7 @@ import ProfileAvatar from "@/components/ProfileAvatar";
 import { toast } from "@/components/toast";
 import { ArrowCircle, Chinu, Flame, Logo, Sparkle } from "@/components/ui";
 import { useStored } from "@/lib/store";
-import { useProfile } from "@/lib/user";
+import { planName, usePlan, useProfile } from "@/lib/user";
 import TopicSearch from "./TopicSearch";
 
 const ICONS = {
@@ -50,6 +50,7 @@ export default function DashboardView() {
   const [done, setDone] = useStored<Record<string, boolean>>("quests", { drop: false, fix: true, topic: false });
   const n = Object.values(done).filter(Boolean).length;
   const [profile] = useProfile();
+  const [plan] = usePlan();
   const [seat, setSeat] = useStored("sunday-seat", false);
 
   function reserve() {
@@ -81,9 +82,19 @@ export default function DashboardView() {
           ))}
           <div className="relative mt-[18px] flex -rotate-[1.5deg] flex-col gap-2 rounded-[26px] border-[3px] border-white bg-pink p-[18px] text-ink">
             <span className="absolute -top-3.5 right-3.5 rotate-[8deg] rounded-full border-[3px] border-ink bg-lime px-2.5 py-0.5 font-display text-sm font-extrabold">PRO</span>
-            <span className="font-serif text-[30px] leading-none italic">go pro.</span>
-            <span className="text-[13px] leading-[1.45] font-semibold">Every mock, monthly PDFs, unlimited fix-my-Ls. Lowkey worth it.</span>
-            <Link href="/pricing" className="mt-1 flex min-h-11 items-center self-start rounded-full bg-ink px-4 text-[13px] font-extrabold text-white">[YOUR PRICE] / month</Link>
+            {plan.tier === "free" ? (
+              <>
+                <span className="font-serif text-[30px] leading-none italic">go pro.</span>
+                <span className="text-[13px] leading-[1.45] font-semibold">Every mock, monthly PDFs, unlimited fix-my-Ls. Lowkey worth it.</span>
+                <Link href="/pricing" className="mt-1 flex min-h-11 items-center self-start rounded-full bg-ink px-4 text-[13px] font-extrabold text-white">[YOUR PRICE] / month</Link>
+              </>
+            ) : (
+              <>
+                <span className="font-serif text-[30px] leading-none italic">you&apos;re {planName(plan)}.</span>
+                <span className="text-[13px] leading-[1.45] font-semibold">Everything in your plan is open. Go farm some aura.</span>
+                <Link href="/profile?tab=plan" className="mt-1 flex min-h-11 items-center self-start rounded-full bg-ink px-4 text-[13px] font-extrabold text-white">manage plan</Link>
+              </>
+            )}
           </div>
         </nav>
 

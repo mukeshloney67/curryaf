@@ -2,15 +2,13 @@
 
 import Link from "next/link";
 import { Breadcrumb, SiteFooter, SiteNav } from "@/components/site";
-import { ToastButton } from "@/components/toast";
+import TopicNotes, { useNextNote } from "@/components/TopicNotes";
 import { ArrowCircle, Chinu, Grain, Marquee } from "@/components/ui";
 import { JK_TOPICS } from "@/data/sample";
 import { practiceHref, setQuery, WithQuery } from "@/lib/query";
 import { showTopic } from "@/lib/scroll";
 
-const PASSES_NOTES = "/jk-gk/geography/passes";
 const NOTES_BTN = "flex h-[58px] items-center rounded-full border-2 border-white px-[22px] font-serif text-2xl italic";
-const SUB_ROW = "flex items-center gap-3.5 rounded-[18px] border-[1.5px] border-zinc-700 bg-zinc-900 px-4 py-3.5 hover:border-zinc-400";
 
 export default function JKGKView() {
   return <WithQuery>{(query) => <JKGK topic={query.get("topic")} />}</WithQuery>;
@@ -18,8 +16,7 @@ export default function JKGKView() {
 
 function JKGK({ topic }: { topic: string | null }) {
   const sel = JK_TOPICS.find((t) => t.id === topic) ?? JK_TOPICS.find((t) => t.id === "geo")!;
-  const noNotes = (name: string) => `notes for “${name}” aren't written yet.`;
-  const practise = (name: string) => ({ label: "practise it instead", href: practiceHref(name) });
+  const notesHref = useNextNote("jk", sel);
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -113,30 +110,10 @@ function JKGK({ topic }: { topic: string | null }) {
               <Link href={practiceHref(sel.name)} className="flex h-[58px] items-center gap-3 rounded-full bg-lime pr-2 pl-[22px] font-display text-[19px] font-extrabold text-ink">
                 practice 20 Qs <ArrowCircle size={42} />
               </Link>
-              {sel.id === "geo" ? (
-                <Link href={PASSES_NOTES} className={NOTES_BTN}>read the notes</Link>
-              ) : (
-                <ToastButton message={noNotes(sel.name)} action={practise(sel.name)} className={NOTES_BTN}>read the notes</ToastButton>
-              )}
+              <Link href={notesHref} className={NOTES_BTN}>read the notes</Link>
             </div>
           </div>
-          <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-2.5">
-            {sel.subs.map((s) => {
-              const inner = (written: boolean) => (
-                <>
-                  <span className="size-3 shrink-0 rounded-full" style={{ background: sel.color }} />
-                  <span className="flex-1 text-[17px] font-bold">{s}</span>
-                  <span className={`text-xs font-extrabold tracking-[0.08em] ${written ? "text-lime" : "text-zinc-500"}`}>{written ? "NOTES" : "SOON"}</span>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-                </>
-              );
-              return s.startsWith("Passes") ? (
-                <Link key={s} href={PASSES_NOTES} className={SUB_ROW}>{inner(true)}</Link>
-              ) : (
-                <ToastButton key={s} message={noNotes(s)} action={practise(s)} className={SUB_ROW}>{inner(false)}</ToastButton>
-              );
-            })}
-          </div>
+          <TopicNotes area="jk" topic={sel} accent="#D4FF3F" />
         </div>
       </section>
 

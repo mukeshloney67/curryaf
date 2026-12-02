@@ -2,13 +2,11 @@
 
 import Link from "next/link";
 import { Breadcrumb, SiteFooter, SiteNav } from "@/components/site";
-import { ToastButton } from "@/components/toast";
+import TopicNotes, { useNextNote } from "@/components/TopicNotes";
 import { ArrowCircle, Chinu, Grain, Marquee } from "@/components/ui";
 import { STATIC_TOPICS } from "@/data/sample";
 import { practiceHref, setQuery, WithQuery } from "@/lib/query";
 import { showTopic } from "@/lib/scroll";
-
-const SUB_ROW = "flex items-center gap-3.5 rounded-[18px] border-[1.5px] border-zinc-700 bg-zinc-900 px-4 py-3.5 hover:border-zinc-400";
 
 export default function StaticGKView() {
   return <WithQuery>{(query) => <StaticGK topic={query.get("topic")} />}</WithQuery>;
@@ -16,8 +14,7 @@ export default function StaticGKView() {
 
 function StaticGK({ topic }: { topic: string | null }) {
   const sel = STATIC_TOPICS.find((t) => t.id === topic) ?? STATIC_TOPICS.find((t) => t.id === "pol")!;
-  const noNotes = (name: string) => `notes for “${name}” aren't written yet.`;
-  const practise = (name: string) => ({ label: "practise it instead", href: practiceHref(name, "static") });
+  const notesHref = useNextNote("static", sel);
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -113,19 +110,10 @@ function StaticGK({ topic }: { topic: string | null }) {
               <Link href={practiceHref(sel.name, "static")} className="flex h-[58px] items-center gap-3 rounded-full bg-aqua pr-2 pl-[22px] font-display text-[19px] font-extrabold text-ink">
                 practice 20 Qs <ArrowCircle size={42} color="#7CF0FF" />
               </Link>
-              <ToastButton message={noNotes(sel.name)} action={practise(sel.name)} className="flex h-[58px] items-center rounded-full border-2 border-white px-[22px] font-serif text-2xl italic">read the notes</ToastButton>
+              <Link href={notesHref} className="flex h-[58px] items-center rounded-full border-2 border-white px-[22px] font-serif text-2xl italic">read the notes</Link>
             </div>
           </div>
-          <div className="flex min-w-0 flex-[1_1_420px] flex-col gap-2.5">
-            {sel.subs.map((s) => (
-              <ToastButton key={s} message={noNotes(s)} action={practise(s)} className={SUB_ROW}>
-                <span className="size-3 shrink-0 rounded-full" style={{ background: sel.color }} />
-                <span className="flex-1 text-[17px] font-bold">{s}</span>
-                <span className="text-xs font-extrabold tracking-[0.08em] text-zinc-500">SOON</span>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A1A1AA" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-              </ToastButton>
-            ))}
-          </div>
+          <TopicNotes area="static" topic={sel} accent="#7CF0FF" />
         </div>
       </section>
 

@@ -316,24 +316,6 @@ export const EXAM_SECTIONS: ExamSection[] = [
   { id: "en", label: "English", from: 31 },
 ];
 
-/* ── Notes: J&K Geography › Passes ────────────────────────────────── */
-
-export const GEO_CHAPTERS: { label: string; status: "done" | "current" | "todo" }[] = [
-  { label: "Rivers: Jhelum, Chenab, Tawi", status: "done" },
-  { label: "Lakes: Wular, Dal, Manasbal", status: "done" },
-  { label: "Passes", status: "current" },
-  { label: "Mountain ranges", status: "todo" },
-  { label: "Climate and soils", status: "todo" },
-];
-
-export const PASSES: [pass: string, connects: string, remember: string][] = [
-  ["Zoji La", "Kashmir Valley ↔ Ladakh (Srinagar–Leh road, NH-1)", "the gateway to Ladakh, near Sonamarg"],
-  ["Banihal", "Jammu region ↔ Kashmir Valley", "the Jawahar Tunnel runs under it"],
-  ["Pir Panjal (Pir Ki Gali)", "Shopian ↔ Poonch–Rajouri", "the high point of the Mughal Road"],
-  ["Sinthan Top", "Anantnag ↔ Kishtwar", "the Kokernag–Kishtwar route"],
-  ["Khardung La", "Leh ↔ Nubra Valley", "in Ladakh, not J&K UT"],
-];
-
 /* ── Saved questions ──────────────────────────────────────────────── */
 
 export type SavedQ = { id: number | string; subject: "jk" | "static" | "ca"; q: string; a: string; why: string; when: string };

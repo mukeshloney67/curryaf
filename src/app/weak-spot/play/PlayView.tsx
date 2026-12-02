@@ -9,6 +9,7 @@ import {
   builderHref, configFromQuery, cookMock, heatLabel, minutesFor, playHref,
   type CookedMock, type Key, type MockConfig, type RecentMock,
 } from "@/data/weakspot";
+import { bestNote } from "@/data/notes-index";
 import { useMistakes } from "@/lib/progress";
 import { WithQuery } from "@/lib/query";
 import { useStored } from "@/lib/store";
@@ -499,7 +500,8 @@ function Report({ cfg, mock, result }: { cfg: MockConfig; mock: CookedMock; resu
   const weakest = partRows[0];
   const verdict = pct >= 80 ? ["topic", "farmed."] : pct >= 60 ? ["glow-up", "loading."] : pct >= 40 ? ["getting", "there."] : ["okay that", "hurt."];
   const nextHeat = cfg.heat === "warm" ? "exam" : cfg.heat === "exam" ? "brutal" : null;
-  const notesHref = /pass|tunnel|zoji|banihal/i.test(cfg.topic) ? "/jk-gk/geography/passes" : cfg.subject === "static" ? "/static-gk" : cfg.subject === "ca" ? "/current-affairs" : "/jk-gk";
+  const note = cfg.subject === "ca" ? null : bestNote(cfg.topic, cfg.subject === "auto" ? undefined : cfg.subject);
+  const notesHref = note?.href ?? (cfg.subject === "static" ? "/static-gk" : cfg.subject === "ca" ? "/current-affairs" : "/jk-gk");
   const usedPerQ = Math.round(result.usedSeconds / qs.length);
   const shown = qs.map((q, i) => ({ q, i, st: status(i) })).filter((x) => filter === "all" || x.st === filter);
 
@@ -638,7 +640,7 @@ function Report({ cfg, mock, result }: { cfg: MockConfig; mock: CookedMock; resu
           )}
           <Link href={notesHref} className="flex flex-col gap-1.5 rounded-[26px] border-[3px] border-ink bg-lilac px-5 py-[18px]">
             <span className="font-display text-2xl leading-[1.05] font-extrabold tracking-[-0.03em]">read the notes first</span>
-            <span className="text-sm font-bold">Then come back and cook it again.</span>
+            <span className="text-sm font-bold">{note ? `${note.title}. Then come back and cook it again.` : "Then come back and cook it again."}</span>
           </Link>
           <Link href={builderHref()} className="self-start py-2 text-sm font-extrabold underline underline-offset-[3px]">pick a different weak spot</Link>
         </div>

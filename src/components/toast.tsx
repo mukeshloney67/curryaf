@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 type Action = { label: string; href: string };
 type Toast = { id: number; text: string; action?: Action };
@@ -52,14 +52,5 @@ export function Toaster() {
         </div>
       )}
     </div>
-  );
-}
-
-/** A button for things that aren't built yet: it says so instead of doing nothing. */
-export function ToastButton({ message, action, className, children }: { message: string; action?: Action; className?: string; children: ReactNode }) {
-  return (
-    <button type="button" onClick={() => toast(message, action)} className={`cursor-pointer text-left ${className ?? ""}`}>
-      {children}
-    </button>
   );
 }

@@ -130,6 +130,7 @@ function Signup({ start }: { start: Mode }) {
 
   function google() {
     toast("Google sign-in isn't connected yet, so we skipped ahead.");
+    setProfile((p) => ({ ...p, google: true }));
     if (isLogin) router.push("/dashboard");
     else goTo(3);
   }
@@ -140,6 +141,7 @@ function Signup({ start }: { start: Mode }) {
       setError("type all 6 digits.");
       return;
     }
+    setProfile((p) => ({ ...p, phone: phone.replace(/\D/g, "") }));
     if (isLogin) router.push("/dashboard");
     else goTo(3);
   }

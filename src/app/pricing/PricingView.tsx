@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { SiteFooter, SiteNav } from "@/components/site";
-import { ToastButton } from "@/components/toast";
 import { ArrowCircle, Chinu } from "@/components/ui";
 import { PLAN_COMPARE, PLAN_FEATURES, PRICING_FAQ } from "@/data/sample";
+import { usePlan } from "@/lib/user";
 
 type Period = "month" | "year";
 
@@ -34,6 +34,7 @@ export default function PricingView() {
   const [period, setPeriod] = useState<Period>("month");
   const [open, setOpen] = useState(0);
   const yearly = period === "year";
+  const [plan] = usePlan();
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -100,9 +101,9 @@ export default function PricingView() {
                 </li>
               ))}
             </ul>
-            <ToastButton message="payments aren't switched on yet. nothing to pay today." action={{ label: "start free", href: "/signup" }} className="mt-auto flex min-h-[60px] items-center justify-between rounded-full bg-lime pr-2 pl-6 font-display text-xl font-extrabold text-ink">
-              go Pro <ArrowCircle size={44} />
-            </ToastButton>
+            <Link href={plan.tier === "pro" ? "/profile?tab=plan" : `/checkout?plan=pro&billing=${period}`} className="mt-auto flex min-h-[60px] items-center justify-between rounded-full bg-lime pr-2 pl-6 font-display text-xl font-extrabold text-ink">
+              {plan.tier === "pro" ? "you're on Pro ✓" : "go Pro"} <ArrowCircle size={44} />
+            </Link>
           </div>
 
           <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-4 rounded-[34px] border-[3px] border-ink bg-lilac p-[30px] shadow-hard">
@@ -113,8 +114,8 @@ export default function PricingView() {
               <span className="font-serif text-2xl italic">one-time</span>
             </span>
             <FeatureList items={PLAN_FEATURES.pack} />
-            <Link href="/mock-tests#pick" className="mt-auto flex min-h-14 items-center justify-center rounded-full bg-ink font-display text-[19px] font-extrabold text-white">
-              pick my exam
+            <Link href={plan.tier === "pack" ? "/profile?tab=plan" : "/checkout?plan=pack"} className="mt-auto flex min-h-14 items-center justify-center rounded-full bg-ink px-4 text-center font-display text-[19px] font-extrabold text-white">
+              {plan.tier === "pack" ? `your ${plan.exam} pack ✓` : "pick my exam"}
             </Link>
           </div>
         </div>

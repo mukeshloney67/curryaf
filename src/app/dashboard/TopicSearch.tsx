@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ALL_NOTES } from "@/data/notes-index";
 import { JK_TOPICS, STATIC_TOPICS } from "@/data/sample";
 
 const TOPICS = [
@@ -10,13 +11,11 @@ const TOPICS = [
   ...STATIC_TOPICS.map((t) => ({ ...t, subject: "Static GK", href: `/static-gk?topic=${t.id}#topic-detail` })),
 ];
 
+/** Topics whose name matches, then individual notes whose title matches. */
 function find(term: string) {
-  return TOPICS.flatMap((t) => {
-    const sub = t.subs.find((s) => s.toLowerCase().includes(term));
-    const named = `${t.name} ${t.short} ${t.subject}`.toLowerCase().includes(term);
-    if (!named && !sub) return [];
-    return [{ key: t.href, href: t.href, title: t.name, note: sub ?? t.subject }];
-  }).slice(0, 6);
+  const topics = TOPICS.filter((t) => `${t.name} ${t.short} ${t.subject}`.toLowerCase().includes(term)).map((t) => ({ key: t.href, href: t.href, title: t.name, note: t.subject }));
+  const notes = ALL_NOTES.filter((n) => n.title.toLowerCase().includes(term)).map((n) => ({ key: n.href, href: n.href, title: n.title, note: `notes · ${n.topic.name}` }));
+  return [...topics, ...notes].slice(0, 6);
 }
 
 /** The dashboard search box: type a topic, jump to it. */

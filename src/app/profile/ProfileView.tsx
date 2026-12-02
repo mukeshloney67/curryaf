@@ -8,8 +8,9 @@ import { toast } from "@/components/toast";
 import { ArrowCircle } from "@/components/ui";
 import { DISTRICTS } from "@/data/sample";
 import { downloadBlob } from "@/lib/download";
+import { WithQuery } from "@/lib/query";
 import { clearStored, exportStored } from "@/lib/store";
-import { initialOf, usePrefs, useProfile, type Pref, type Profile } from "@/lib/user";
+import { FREE_PLAN, initialOf, maskPhone, planName, usePlan, usePrefs, useProfile, type Pref, type Profile } from "@/lib/user";
 
 type Tab = "profile" | "prefs" | "plan" | "account";
 
@@ -39,7 +40,26 @@ function Heading({ plain, accent }: { plain: string; accent?: string }) {
 }
 
 export default function ProfileView() {
-  const [tab, setTab] = useState<Tab>("profile");
+  return (
+    <WithQuery>
+      {(q) => {
+        const asked = q.get("tab");
+        const start = TABS.find(([id]) => id === asked)?.[0] ?? "profile";
+        return <ProfileSettings key={start} start={start} />;
+      }}
+    </WithQuery>
+  );
+}
+
+function ProfileSettings({ start }: { start: Tab }) {
+  const [tab, setTab] = useState<Tab>(start);
+  const [plan, setPlan] = usePlan();
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  // Changing the phone number: type it, then the 6-digit code.
+  const [phoneStep, setPhoneStep] = useState<"number" | "code" | null>(null);
+  const [newPhone, setNewPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [phoneError, setPhoneError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const router = useRouter();
   const [profile, setProfile] = useProfile();
@@ -221,16 +241,43 @@ export default function ProfileView() {
               <div className={`${PANEL} flex-row flex-wrap items-center justify-between gap-[18px]`}>
                 <span className="flex flex-col gap-1">
                   <span className="text-xs font-extrabold tracking-[0.14em] text-zinc-400">CURRENT PLAN</span>
-                  <span className="font-display text-[52px] leading-none font-extrabold tracking-[-0.05em]">Free</span>
-                  <span className="text-[15px] text-zinc-300">1 of 1 free full mock used this month · resets 1 Dec</span>
+                  <span className="font-display text-[52px] leading-none font-extrabold tracking-[-0.05em]">{planName(plan)}</span>
+                  <span className="text-[15px] text-zinc-300">
+                    {plan.tier === "free"
+                      ? "1 free full mock a month · daily drop and league always free"
+                      : `${plan.tier === "pro" ? (plan.billing === "year" ? "billed yearly" : "billed monthly") : "one-time, valid until exam day"}${plan.since ? ` · since ${plan.since}` : ""}`}
+                  </span>
                 </span>
-                <Link href="/pricing" className="flex h-[60px] items-center gap-3 rounded-full bg-lime pr-2 pl-6 font-display text-xl font-extrabold text-ink">
-                  go Pro <ArrowCircle size={44} />
-                </Link>
+                {plan.tier === "free" ? (
+                  <Link href="/pricing" className="flex h-[60px] items-center gap-3 rounded-full bg-lime pr-2 pl-6 font-display text-xl font-extrabold text-ink">
+                    go Pro <ArrowCircle size={44} />
+                  </Link>
+                ) : confirmCancel ? (
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="font-extrabold">back to Free?</span>
+                    <button type="button" autoFocus onClick={() => setConfirmCancel(false)} className={GHOST_BTN}>keep {planName(plan)}</button>
+                    <button type="button" onClick={() => { setPlan(FREE_PLAN); setConfirmCancel(false); toast("you're on Free again."); }} className="min-h-11 cursor-pointer rounded-full bg-red-400 px-5 text-sm font-extrabold text-ink">yes, cancel</button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2.5">
+                    {plan.tier === "pack" && <Link href="/checkout?plan=pro" className="flex min-h-11 items-center rounded-full bg-lime px-5 text-sm font-extrabold text-ink">switch to Pro</Link>}
+                    <button type="button" onClick={() => setConfirmCancel(true)} className={GHOST_BTN}>cancel plan</button>
+                  </div>
+                )}
               </div>
               <div className={`${PANEL} gap-2.5`}>
                 <span className="text-xs font-extrabold tracking-[0.14em] text-zinc-400">PAYMENTS &amp; INVOICES</span>
-                <p className="text-base text-zinc-300">No payments yet. When you upgrade, GST invoices show up here.</p>
+                {plan.tier === "free" ? (
+                  <p className="text-base text-zinc-300">No payments yet. When you upgrade, GST invoices show up here.</p>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b-[1.5px] border-zinc-800 py-3">
+                    <span className="flex flex-col">
+                      <span className="font-extrabold">{planName(plan)}{plan.since ? ` · ${plan.since}` : ""}</span>
+                      <span className="text-sm text-zinc-400">preview: payments aren&apos;t switched on, so no money was taken and there&apos;s no invoice</span>
+                    </span>
+                    <span className="font-display text-lg font-extrabold">[YOUR PRICE]</span>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -239,19 +286,73 @@ export default function ProfileView() {
             <div className="anim-in flex flex-col gap-5">
               <div className={`${PANEL} gap-1`}>
                 <div className="mb-2.5"><Heading plain="account" /></div>
-                {[
-                  { title: "phone", sub: "+91 ••••• •3210", action: "change", run: () => toast("changing your number needs OTP, which isn't connected yet.") },
-                  { title: "Google", sub: "connected", action: "disconnect", run: () => toast("Google sign-in isn't connected yet, so there's nothing to disconnect.") },
-                  { title: "download my data", sub: "everything we store about you, in one file", action: "download", run: downloadData },
-                ].map(({ title, sub, action, run }, i, arr) => (
-                  <div key={title} className={`flex items-center justify-between gap-3 py-3.5 ${i < arr.length - 1 ? "border-b-[1.5px] border-zinc-800" : ""}`}>
-                    <span className="flex flex-col">
-                      <span className="font-extrabold">{title}</span>
-                      <span className="text-sm text-zinc-400">{sub}</span>
-                    </span>
-                    <button type="button" onClick={run} className={GHOST_BTN}>{action}</button>
-                  </div>
-                ))}
+                <div className="flex items-center justify-between gap-3 border-b-[1.5px] border-zinc-800 py-3.5">
+                  <span className="flex flex-col">
+                    <span className="font-extrabold">phone</span>
+                    <span className="text-sm text-zinc-400">{maskPhone(profile.phone)}</span>
+                  </span>
+                  {!phoneStep && <button type="button" onClick={() => { setPhoneStep("number"); setNewPhone(""); setCode(""); setPhoneError(""); }} className={GHOST_BTN}>change</button>}
+                </div>
+                {phoneStep && (
+                  <form
+                    noValidate
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (phoneStep === "number") {
+                        if (newPhone.replace(/\D/g, "").length !== 10) return setPhoneError("enter a 10-digit phone number.");
+                        setPhoneError("");
+                        setPhoneStep("code");
+                        toast("texts aren't connected yet. type any 6 digits.");
+                      } else {
+                        if (code.replace(/\D/g, "").length !== 6) return setPhoneError("type all 6 digits.");
+                        setProfile((p) => ({ ...p, phone: newPhone.replace(/\D/g, "") }));
+                        setPhoneStep(null);
+                        toast("number changed.");
+                      }
+                    }}
+                    className="anim-in flex flex-col gap-3 border-b-[1.5px] border-zinc-800 py-4"
+                  >
+                    {phoneStep === "number" ? (
+                      <label className="flex flex-col gap-2 text-sm font-extrabold text-zinc-300">
+                        new phone number
+                        <input type="tel" inputMode="numeric" autoComplete="tel-national" autoFocus value={newPhone} onChange={(e) => { setNewPhone(e.target.value); setPhoneError(""); }} placeholder="98765 43210" aria-invalid={!!phoneError} className={`${FIELD} max-w-[320px]`} />
+                      </label>
+                    ) : (
+                      <label className="flex flex-col gap-2 text-sm font-extrabold text-zinc-300">
+                        6-digit code sent to +91 {newPhone.replace(/\D/g, "")}
+                        <input type="text" inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={6} value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setPhoneError(""); }} aria-invalid={!!phoneError} className={`${FIELD} max-w-[200px] tracking-[0.3em]`} />
+                      </label>
+                    )}
+                    {phoneError && <span role="alert" className="text-sm font-bold text-pink">{phoneError}</span>}
+                    <div className="flex flex-wrap gap-2.5">
+                      <button type="submit" className="min-h-11 cursor-pointer rounded-full bg-lime px-5 text-sm font-extrabold text-ink">{phoneStep === "number" ? "send the code" : "verify"}</button>
+                      <button type="button" onClick={() => setPhoneStep(null)} className={GHOST_BTN}>cancel</button>
+                    </div>
+                  </form>
+                )}
+                <div className="flex items-center justify-between gap-3 border-b-[1.5px] border-zinc-800 py-3.5">
+                  <span className="flex flex-col">
+                    <span className="font-extrabold">Google</span>
+                    <span className="text-sm text-zinc-400">{profile.google ? "connected" : "not connected · you log in with your phone"}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfile((p) => ({ ...p, google: !profile.google }));
+                      toast(profile.google ? "Google disconnected. you'll log in with your phone." : "Google connected for this preview. real Google sign-in comes with the backend.");
+                    }}
+                    className={GHOST_BTN}
+                  >
+                    {profile.google ? "disconnect" : "connect"}
+                  </button>
+                </div>
+                <div className="flex items-center justify-between gap-3 py-3.5">
+                  <span className="flex flex-col">
+                    <span className="font-extrabold">download my data</span>
+                    <span className="text-sm text-zinc-400">everything we store about you, in one file</span>
+                  </span>
+                  <button type="button" onClick={downloadData} className={GHOST_BTN}>download</button>
+                </div>
                 <Link href="/" className="mt-3 flex min-h-[52px] items-center self-start rounded-full bg-white px-6 font-display text-[17px] font-extrabold text-ink">log out</Link>
               </div>
               <div className="flex flex-col gap-3 rounded-[32px] border-2 border-red-400 p-[clamp(20px,3vw,34px)]">
