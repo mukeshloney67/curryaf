@@ -18,10 +18,11 @@ export function WithQuery({ children }: { children: Render }) {
   );
 }
 
-/** Updates one ?name=value in the address bar without adding a history entry. */
-export function setQuery(name: string, value: string) {
+/** Updates (or with null, removes) one ?name=value in the address bar without adding a history entry. */
+export function setQuery(name: string, value: string | null) {
   const url = new URL(window.location.href);
-  url.searchParams.set(name, value);
+  if (value === null) url.searchParams.delete(name);
+  else url.searchParams.set(name, value);
   url.hash = "";
   window.history.replaceState(null, "", url);
 }

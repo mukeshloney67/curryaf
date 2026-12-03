@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import ProfileAvatar from "./ProfileAvatar";
+import ProfileAvatar, { NavAccount } from "./ProfileAvatar";
 import { Logo } from "./ui";
 
 export const NAV_ITEMS = [
@@ -35,9 +35,7 @@ export function SiteNav({ active }: { active?: string }) {
       <nav aria-label="Main" className="nav-links page-wrap flex flex-wrap items-center justify-between gap-4 py-[18px]">
         <Logo size={24} />
         <NavLinks active={active} />
-        <Link href="/signup" className="flex min-h-11 items-center rounded-full bg-lime px-5 font-display text-base font-extrabold text-ink">
-          start free
-        </Link>
+        <NavAccount />
       </nav>
     </div>
   );

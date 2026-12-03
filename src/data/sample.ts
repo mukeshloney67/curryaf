@@ -112,6 +112,8 @@ export const CA_CATEGORY_COLORS: Record<string, string> = {
   Economy: "#FF6A2B",
   Sports: "#7CF0FF",
   Schemes: "#FFFFFF",
+  "Science & Tech": "#FFB443",
+  Awards: "#B9A6FF",
 };
 
 export const CA_DAYS = [
@@ -138,15 +140,15 @@ export const LEAGUE_TOP3 = [
 /* ── J&K GK topics ────────────────────────────────────────────────── */
 
 export const JK_TOPICS = [
-  { id: "anc", name: "Ancient & Medieval History", short: "Kalhana to the Mughals", color: "#FF8AD1", pct: 48, subs: ["Kalhana's Rajatarangini", "Karkota dynasty and Lalitaditya", "Zain-ul-Abidin (Budshah)", "Mughal period", "Afghan and Sikh rule"] },
-  { id: "dog", name: "Dogra Rule & Accession", short: "From 1846 to 1947", color: "#FF6A2B", pct: 55, subs: ["Treaty of Amritsar, 1846", "Maharaja Gulab Singh", "Maharaja Hari Singh", "Instrument of Accession, 1947"] },
-  { id: "pol", name: "Polity & Reorganisation", short: "J&K as a Union Territory", color: "#7CF0FF", pct: 70, subs: ["Abrogation of Article 370 (2019)", "J&K Reorganisation Act, 2019", "UT since 31 October 2019", "Lieutenant Governor and Assembly", "The 20 districts"] },
-  { id: "geo", name: "Geography", short: "Rivers, lakes, passes, ranges", color: "#D4FF3F", pct: 82, subs: ["Rivers: Jhelum, Chenab, Tawi", "Lakes: Wular, Dal, Manasbal", "Passes: Zoji La, Banihal, Pir Panjal", "Mountain ranges", "Climate and soils"] },
-  { id: "eco", name: "Economy & Agriculture", short: "Saffron to hydropower", color: "#FFB443", pct: 52, subs: ["Saffron of Pampore", "Apples and horticulture", "Pashmina and papier-mâché", "Tourism economy", "Hydropower: Salal, Baglihar"] },
-  { id: "cul", name: "Art, Culture & Festivals", short: "Dances, food, languages", color: "#B9A6FF", pct: 64, subs: ["Folk dances: Rouf, Dumhal, Kud", "Wazwan and food culture", "Kashmiri, Dogri and other languages", "Fairs and festivals"] },
-  { id: "per", name: "Personalities", short: "Saints, poets, leaders", color: "#FF8AD1", pct: 31, subs: ["Lal Ded (Lalleshwari)", "Sheikh-ul-Alam (Nund Rishi)", "Habba Khatoon", "Mahjoor and modern poets"] },
-  { id: "mon", name: "Places & Monuments", short: "Temples, shrines, gardens, forts", color: "#7CF0FF", pct: 58, subs: ["Martand Sun Temple", "Shankaracharya Temple", "Hazratbal", "Mughal gardens: Shalimar, Nishat", "Bahu Fort"] },
-  { id: "flo", name: "Flora & Fauna", short: "Parks, wildlife, the Chinar", color: "#D4FF3F", pct: 66, subs: ["Hangul (Kashmir stag)", "Dachigam National Park", "The Chinar tree", "Wildlife sanctuaries"] },
+  { id: "anc", name: "Ancient & Medieval History", short: "Kalhana to the Mughals", color: "#FF8AD1", subs: ["Kalhana's Rajatarangini", "Karkota dynasty and Lalitaditya", "Zain-ul-Abidin (Budshah)", "Mughal period", "Afghan and Sikh rule"] },
+  { id: "dog", name: "Dogra Rule & Accession", short: "From 1846 to 1947", color: "#FF6A2B", subs: ["Treaty of Amritsar, 1846", "Maharaja Gulab Singh", "Maharaja Hari Singh", "Instrument of Accession, 1947"] },
+  { id: "pol", name: "Polity & Reorganisation", short: "J&K as a Union Territory", color: "#7CF0FF", subs: ["Abrogation of Article 370 (2019)", "J&K Reorganisation Act, 2019", "UT since 31 October 2019", "Lieutenant Governor and Assembly", "The 20 districts"] },
+  { id: "geo", name: "Geography", short: "Rivers, lakes, passes, ranges", color: "#D4FF3F", subs: ["Rivers: Jhelum, Chenab, Tawi", "Lakes: Wular, Dal, Manasbal", "Passes: Zoji La, Banihal, Pir Panjal", "Mountain ranges", "Climate and soils"] },
+  { id: "eco", name: "Economy & Agriculture", short: "Saffron to hydropower", color: "#FFB443", subs: ["Saffron of Pampore", "Apples and horticulture", "Pashmina and papier-mâché", "Tourism economy", "Hydropower: Salal, Baglihar"] },
+  { id: "cul", name: "Art, Culture & Festivals", short: "Dances, food, languages", color: "#B9A6FF", subs: ["Folk dances: Rouf, Dumhal, Kud", "Wazwan and food culture", "Kashmiri, Dogri and other languages", "Fairs and festivals"] },
+  { id: "per", name: "Personalities", short: "Saints, poets, leaders", color: "#FF8AD1", subs: ["Lal Ded (Lalleshwari)", "Sheikh-ul-Alam (Nund Rishi)", "Habba Khatoon", "Mahjoor and modern poets"] },
+  { id: "mon", name: "Places & Monuments", short: "Temples, shrines, gardens, forts", color: "#7CF0FF", subs: ["Martand Sun Temple", "Shankaracharya Temple", "Hazratbal", "Mughal gardens: Shalimar, Nishat", "Bahu Fort"] },
+  { id: "flo", name: "Flora & Fauna", short: "Parks, wildlife, the Chinar", color: "#D4FF3F", subs: ["Hangul (Kashmir stag)", "Dachigam National Park", "The Chinar tree", "Wildlife sanctuaries"] },
 ];
 
 /* ── Mock tests ───────────────────────────────────────────────────── */
@@ -228,35 +230,6 @@ export const TOPIC_STATS: { name: string; subject: "J&K GK" | "Static GK" | "Cur
   { name: "CA: Sports", subject: "Current Affairs", attempted: 33, accuracy: 58, trend: "▼ 5 pts", status: "weak" },
 ];
 
-/* ── Pricing ──────────────────────────────────────────────────────── */
-
-export const PLAN_FEATURES = {
-  free: ["Daily drop with explanations", "District League", "[N] practice sets a day", "1 full mock a month", "Basic stats and streaks"],
-  pro: ["Every full mock + the Sunday live mock", "Full PYQ library", "Unlimited practice and revenge mode", "Monthly current affairs PDF", "Detailed stats and weak-topic plans", "Offline packs for bad network days", "Streak shields"],
-  pack: ["Full mock series for one exam", "That exam's PYQs, replayed timed", "Section-wise reports", "Valid until your exam date", "Great right after a notification drops"],
-};
-
-export const PLAN_COMPARE: [feature: string, free: string, pro: string, pack: string][] = [
-  ["Daily drop (15 Qs)", "✓", "✓", "✓"],
-  ["J&K GK and Static GK practice", "[N] sets a day", "unlimited", "unlimited"],
-  ["District League", "✓", "✓", "✓"],
-  ["Full-length mocks", "1 a month", "all", "your exam's series"],
-  ["Sunday live mock", "—", "✓", "✓"],
-  ["PYQ library", "sample papers", "full", "your exam"],
-  ["Revenge mode (your mistakes)", "last 7 days", "all time", "all time"],
-  ["Monthly current affairs PDF", "—", "✓", "—"],
-  ["Detailed stats", "basic", "full", "full"],
-  ["Offline packs", "—", "✓", "—"],
-];
-
-export const PRICING_FAQ: [q: string, a: string][] = [
-  ["Is the free plan actually free?", "Yes. The daily drop, the district league and a set amount of practice every day are free, with no card needed. Pro unlocks the extras."],
-  ["Can I pay with UPI?", "Yes. UPI, debit and credit cards and net banking all work. You get a GST invoice for every payment."],
-  ["Does it follow the latest JKSSB pattern?", "Mocks are built on the pattern in the latest official notification for each post. When JKSSB changes it, we update the mocks."],
-  ["My network is bad. Will it still work?", "The site is built to stay light on 2G, and Pro lets you download practice packs to use offline."],
-  ["Is CurryAF official or linked to JKSSB?", "No. CurryAF is an independent practice platform made in J&K. Always check exam dates and rules on the official JKSSB website."],
-];
-
 /* ── District League ──────────────────────────────────────────────── */
 
 export type LeagueRow = { name: string; division: "jammu" | "kashmir"; aura: number; move: number };
@@ -294,16 +267,16 @@ export const PYQ_TOPICS: [subject: string, name: string][] = [
 /* ── Static GK topics ─────────────────────────────────────────────── */
 
 export const STATIC_TOPICS = [
-  { id: "anc", name: "Ancient India", short: "Harappa to the Guptas", color: "#FF8AD1", pct: 40, subs: ["Indus Valley Civilisation", "Vedic age", "Buddhism and Jainism", "The Mauryas and Ashoka", "The Gupta age"] },
-  { id: "med", name: "Medieval India", short: "Sultanate to the Marathas", color: "#FFB443", pct: 35, subs: ["Delhi Sultanate", "Vijayanagara Empire", "The Mughals", "Bhakti and Sufi movements", "The Marathas"] },
-  { id: "mod", name: "Modern India", short: "1857 to Independence", color: "#FF6A2B", pct: 52, subs: ["Revolt of 1857", "Indian National Congress, 1885", "Partition of Bengal, 1905", "Non-Cooperation Movement, 1920", "Quit India Movement, 1942"] },
-  { id: "pol", name: "Indian Polity", short: "The Constitution, decoded", color: "#7CF0FF", pct: 74, subs: ["The Preamble", "Fundamental Rights (Articles 12–35)", "Directive Principles", "Parliament, President and PM", "Judiciary and key amendments"] },
-  { id: "geo", name: "Indian Geography", short: "Mountains, rivers, monsoon", color: "#D4FF3F", pct: 58, subs: ["The Himalayas", "River systems", "The monsoon", "Soils and crops", "National parks"] },
-  { id: "wgeo", name: "World Geography", short: "Continents to capitals", color: "#B9A6FF", pct: 22, subs: ["Continents and oceans", "Major world rivers", "Important straits", "Countries and capitals"] },
-  { id: "eco", name: "Indian Economy", short: "Budget, RBI, GST", color: "#FF8AD1", pct: 38, subs: ["RBI and monetary policy", "The Union Budget", "GST basics", "NITI Aayog and planning", "Banking basics"] },
-  { id: "sci", name: "General Science", short: "Physics, chemistry, biology", color: "#D4FF3F", pct: 47, subs: ["Units and motion", "Elements, acids and bases", "Human body systems", "Vitamins and diseases", "ISRO and space missions"] },
-  { id: "art", name: "Art & Culture", short: "Dances, heritage, music", color: "#FFB443", pct: 44, subs: ["Classical dances", "UNESCO sites in India", "Festivals", "Music and instruments"] },
-  { id: "misc", name: "Misc. Static", short: "Books, days, awards, firsts", color: "#7CF0FF", pct: 30, subs: ["Books and authors", "Important days", "Awards: Bharat Ratna, Nobel and more", "Sports trophies", "Firsts in India"] },
+  { id: "anc", name: "Ancient India", short: "Harappa to the Guptas", color: "#FF8AD1", subs: ["Indus Valley Civilisation", "Vedic age", "Buddhism and Jainism", "The Mauryas and Ashoka", "The Gupta age"] },
+  { id: "med", name: "Medieval India", short: "Sultanate to the Marathas", color: "#FFB443", subs: ["Delhi Sultanate", "Vijayanagara Empire", "The Mughals", "Bhakti and Sufi movements", "The Marathas"] },
+  { id: "mod", name: "Modern India", short: "1857 to Independence", color: "#FF6A2B", subs: ["Revolt of 1857", "Indian National Congress, 1885", "Partition of Bengal, 1905", "Non-Cooperation Movement, 1920", "Quit India Movement, 1942"] },
+  { id: "pol", name: "Indian Polity", short: "The Constitution, decoded", color: "#7CF0FF", subs: ["The Preamble", "Fundamental Rights (Articles 12–35)", "Directive Principles", "Parliament, President and PM", "Judiciary and key amendments"] },
+  { id: "geo", name: "Indian Geography", short: "Mountains, rivers, monsoon", color: "#D4FF3F", subs: ["The Himalayas", "River systems", "The monsoon", "Soils and crops", "National parks"] },
+  { id: "wgeo", name: "World Geography", short: "Continents to capitals", color: "#B9A6FF", subs: ["Continents and oceans", "Major world rivers", "Important straits", "Countries and capitals"] },
+  { id: "eco", name: "Indian Economy", short: "Budget, RBI, GST", color: "#FF8AD1", subs: ["RBI and monetary policy", "The Union Budget", "GST basics", "NITI Aayog and planning", "Banking basics"] },
+  { id: "sci", name: "General Science", short: "Physics, chemistry, biology", color: "#D4FF3F", subs: ["Units and motion", "Elements, acids and bases", "Human body systems", "Vitamins and diseases", "ISRO and space missions"] },
+  { id: "art", name: "Art & Culture", short: "Dances, heritage, music", color: "#FFB443", subs: ["Classical dances", "UNESCO sites in India", "Festivals", "Music and instruments"] },
+  { id: "misc", name: "Misc. Static", short: "Books, days, awards, firsts", color: "#7CF0FF", subs: ["Books and authors", "Important days", "Awards: Bharat Ratna, Nobel and more", "Sports trophies", "Firsts in India"] },
 ];
 
 /* ── Mock exam screen ─────────────────────────────────────────────── */

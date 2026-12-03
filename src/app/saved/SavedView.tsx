@@ -2,32 +2,43 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import Gate from "@/components/Gate";
 import { AppNav, SiteFooter } from "@/components/site";
 import { ArrowCircle, Chinu } from "@/components/ui";
-import { SAVABLE_QUESTIONS } from "@/data/bank";
-import type { SavedQ } from "@/data/sample";
+import { useApi } from "@/lib/api";
+import type { SavedQuestion } from "@/lib/types";
 import { useBookmarks } from "@/lib/user";
 
-type Filter = "all" | SavedQ["subject"];
+type Subject = SavedQuestion["subject"];
+type Filter = "all" | Subject;
 
-const FILTERS: [Filter, string][] = [["all", "all"], ["jk", "J&K GK"], ["static", "Static GK"], ["ca", "Current Affairs"]];
-const TAG: Record<SavedQ["subject"], { label: string; bg: string }> = {
+const FILTERS: [Filter, string][] = [["all", "all"], ["jk", "J&K GK"], ["static", "Static GK"], ["ca", "Current Affairs"], ["reasoning", "Reasoning"], ["english", "English"]];
+const TAG: Record<Subject, { label: string; bg: string }> = {
   jk: { label: "J&K GK", bg: "#FF8AD1" },
   static: { label: "STATIC GK", bg: "#7CF0FF" },
   ca: { label: "CURRENT AFFAIRS", bg: "#D4FF3F" },
+  reasoning: { label: "REASONING", bg: "#B9A6FF" },
+  english: { label: "ENGLISH", bg: "#FFB443" },
 };
 const TILTS = ["", "rotate-[0.8deg]", "-rotate-[0.6deg]"];
 
 export default function SavedView() {
+  return <Gate fallback={<div className="min-h-screen bg-cream" aria-busy="true" />}>{() => <Saved />}</Gate>;
+}
+
+function Saved() {
   const [filter, setFilter] = useState<Filter>("all");
-  const [open, setOpen] = useState<Record<string, boolean>>({ 2: true });
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [showAll, setShowAll] = useState(false);
-  // Cards removed during this visit stay on screen (faded) so they can be saved again.
-  const [removedNow, setRemovedNow] = useState<Record<string, boolean>>({});
+  // The list as it was when the page opened: cards removed during this visit stay on screen (faded) so they can be saved again.
+  const { data } = useApi<{ saved: SavedQuestion[] }>("/api/bookmarks");
   const { isSaved, setSaved, savedCount } = useBookmarks();
 
-  const cards = SAVABLE_QUESTIONS.filter((c) => (isSaved(c.id) || removedNow[c.id]) && (filter === "all" || c.subject === filter));
-  const quizIds = SAVABLE_QUESTIONS.filter((c) => isSaved(c.id)).map((c) => c.id).join(",");
+  const all = data?.saved ?? [];
+  const present = new Set(all.map((c) => c.subject));
+  const filters = FILTERS.filter(([id]) => id === "all" || id === "jk" || id === "static" || id === "ca" || present.has(id));
+  const cards = all.filter((c) => filter === "all" || c.subject === filter);
+  const quizIds = all.filter((c) => isSaved(c.id)).map((c) => c.id).slice(0, 60).join(",");
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -54,7 +65,7 @@ export default function SavedView() {
       <section className="page-wrap flex flex-col gap-6 pt-9 pb-20">
         <div className="flex flex-wrap items-center justify-between gap-3.5">
           <div role="group" aria-label="Filter by subject" className="flex flex-wrap gap-2">
-            {FILTERS.map(([id, label]) => (
+            {filters.map(([id, label]) => (
               <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={`min-h-[46px] cursor-pointer rounded-full border-[2.5px] border-ink px-[18px] text-[15px] font-extrabold ${filter === id ? "-rotate-2 bg-ink text-white" : "bg-white"}`}>
                 {label}
               </button>
@@ -69,14 +80,17 @@ export default function SavedView() {
             >
               {showAll ? "hide all answers" : "show all answers"}
             </button>
-            <Link href={`/quiz?mode=saved&ids=${quizIds}`} className="flex min-h-[50px] items-center gap-2.5 rounded-full bg-ink pr-[7px] pl-5 font-display text-[17px] font-extrabold text-lime">
-              quiz me on these <ArrowCircle size={38} bg="#D4FF3F" color="#0B0B0F" />
-            </Link>
+            {quizIds && (
+              <Link href={`/quiz?mode=saved&ids=${quizIds}`} className="flex min-h-[50px] items-center gap-2.5 rounded-full bg-ink pr-[7px] pl-5 font-display text-[17px] font-extrabold text-lime">
+                quiz me on these <ArrowCircle size={38} bg="#D4FF3F" color="#0B0B0F" />
+              </Link>
+            )}
           </div>
         </div>
         <p className="font-serif text-2xl italic">flashcard mode: tap a card to flip it. answer it in your head first. no cheating.</p>
 
-        {cards.length === 0 && (
+        {!data && <p className="font-serif text-[28px] italic" aria-busy="true">loading your saved questions…</p>}
+        {data && cards.length === 0 && (
           <p className="rounded-[28px] border-[3px] border-dashed border-ink bg-white px-6 py-8 text-center font-serif text-[28px] italic">
             nothing saved here yet. tap the bookmark on any quiz question.
           </p>
@@ -93,7 +107,7 @@ export default function SavedView() {
                     type="button"
                     aria-pressed={!gone}
                     aria-label={gone ? "Save again" : "Remove from saved"}
-                    onClick={() => { setSaved(c.id, gone); setRemovedNow((r) => ({ ...r, [c.id]: true })); }}
+                    onClick={() => void setSaved(c.id, gone)}
                     className="flex size-11 cursor-pointer items-center justify-center"
                   >
                     <svg width="22" height="22" viewBox="0 0 24 24" fill={gone ? "none" : "#0B0B0F"} stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z" /></svg>
@@ -102,7 +116,7 @@ export default function SavedView() {
                 <h2 className="font-display text-[22px] leading-[1.15] font-extrabold tracking-[-0.02em]">{c.q}</h2>
                 {isOpen && (
                   <div className="anim-in flex flex-col gap-1 rounded-[18px] bg-ink px-4 py-3.5 text-white">
-                    <span className="font-display text-[22px] font-extrabold text-lime">{c.a}</span>
+                    {c.a && <span className="font-display text-[22px] font-extrabold text-lime">{c.a}</span>}
                     <span className="text-sm leading-normal text-zinc-300">{c.why}</span>
                   </div>
                 )}

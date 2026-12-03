@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
 import { SiteFooter, SiteNav } from "@/components/site";
 import { Chinu, Grain } from "@/components/ui";
-import { LEAGUE_DISTRICTS, LEAGUE_STUDENTS } from "@/data/sample";
-import { useProfile } from "@/lib/user";
+import { useApi } from "@/lib/api";
+import { setQuery, WithQuery } from "@/lib/query";
+import type { DistrictRow, League, StudentRow } from "@/lib/types";
 
 type View = "districts" | "mine";
 type Div = "all" | "jammu" | "kashmir";
@@ -31,32 +32,53 @@ function Toggle<T extends string>({ label, value, options, onPick }: { label: st
   );
 }
 
-const SCORING = [
-  { n: "01", color: "#D4FF3F", title: "You earn aura", body: "Correct answers, combos, streaks and mocks all earn aura for you and for your district." },
+const scoring = (weeks: number) => [
+  { n: "01", color: "#D4FF3F", title: "You earn aura", body: "Right answers, daily quests, mocks and reports that fix a question all earn aura for you and for your district." },
   { n: "02", color: "#FF8AD1", title: "Fair for small districts", body: "Districts are ranked by average aura per active student, so Kishtwar can beat Jammu on effort, not size." },
-  { n: "03", color: "#FF6A2B", title: "Seasons reset", body: "Each season runs [N] weeks. Everyone starts from zero again, so a late starter always has a shot." },
+  { n: "03", color: "#FF6A2B", title: "Seasons reset", body: `Each season runs ${weeks} weeks. Everyone starts from zero again, so a late starter always has a shot.` },
+];
+
+const PODIUM = [
+  { place: 2, h: "h-[190px]", bg: "bg-white", size: "text-[52px]" },
+  { place: 1, h: "h-[240px]", bg: "bg-lime", size: "text-[64px]" },
+  { place: 3, h: "h-[150px]", bg: "bg-pink", size: "text-5xl" },
 ];
 
 export default function LeagueView() {
-  const [view, setView] = useState<View>("districts");
-  const [div, setDiv] = useState<Div>("all");
+  return (
+    <WithQuery>
+      {(query) => <LeaguePage start={query.get("view") === "students" ? "mine" : "districts"} div={(["jammu", "kashmir"] as const).find((d) => d === query.get("div")) ?? "all"} />}
+    </WithQuery>
+  );
+}
+
+function LeaguePage({ start, div }: { start: View; div: Div }) {
+  const view = start;
   const isDistricts = view === "districts";
-  const [profile] = useProfile();
-  const myDistrict = profile.district;
+  // The podium always shows districts, so that list is always loaded.
+  const districts = useApi<League>("/api/league?view=districts");
+  const students = useApi<League>(isDistricts ? null : "/api/league?view=students");
+  const d = districts.data;
+  const shown = isDistricts ? d : students.data;
+  const myDistrict = d?.district ?? null;
+  const season = d?.season;
 
-  const list: Row[] = isDistricts
-    ? LEAGUE_DISTRICTS.map((d, i) => ({
-        rank: i + 1,
-        name: d.name,
-        sub: d.division === "jammu" ? "Jammu division" : "Kashmir division",
-        value: d.aura,
-        move: d.move,
-        me: d.name === myDistrict,
-        division: d.division,
-      })).filter((d) => div === "all" || d.division === div)
-    : LEAGUE_STUDENTS.map((s, i) => ({ rank: i + 1, name: s.me ? `${profile.name} (you)` : s.name, sub: s.me ? profile.exam : s.sub, value: s.aura, move: s.move, me: !!s.me }));
+  const list: Row[] = !shown
+    ? []
+    : isDistricts
+      ? (shown.rows as DistrictRow[])
+          .filter((r) => div === "all" || r.division === div)
+          .map((r) => ({
+            rank: r.rank, name: r.name, value: r.aura, move: r.move, me: r.name === myDistrict,
+            sub: `${r.division === "jammu" ? "Jammu" : "Kashmir"} division · ${r.active} active`,
+          }))
+      : (shown.rows as StudentRow[]).map((r) => ({ rank: r.rank, name: r.me ? `${r.name} (you)` : r.name, sub: r.sub, value: r.aura, move: r.move, me: r.me }));
 
-  const max = Math.max(...list.map((d) => d.value));
+  const max = Math.max(1, ...list.map((r) => r.value));
+  const top3 = (d?.rows as DistrictRow[] | undefined)?.slice(0, 3) ?? [];
+  const live = top3.some((r) => r.aura > 0);
+  const setView = (v: View) => setQuery("view", v === "mine" ? "students" : null);
+  const setDiv = (v: Div) => setQuery("div", v === "all" ? null : v);
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -68,7 +90,7 @@ export default function LeagueView() {
           <div className="flex min-w-0 flex-[1_1_520px] flex-col pb-[50px]">
             <span className="mb-[18px] flex items-center gap-2 self-start rounded-full bg-ink px-3 py-[7px] text-xs font-extrabold tracking-[0.14em]">
               <span className="anim-pulse block size-2 rounded-full bg-lime" />
-              SEASON 1 · ENDS IN 3 DAYS
+              {season ? `SEASON ${season.n} · ${season.daysLeft <= 1 ? "ENDS TODAY" : `ENDS IN ${season.daysLeft} DAYS`}` : "THIS SEASON"}
             </span>
             <span className="font-serif text-[clamp(48px,5.6vw,84px)] leading-[0.9] italic">the</span>
             <h1 className="font-display text-[clamp(80px,14vw,220px)] leading-[0.78] font-extrabold tracking-[-0.08em] text-lime">district league.</h1>
@@ -77,16 +99,16 @@ export default function LeagueView() {
             </p>
           </div>
 
-          <div role="img" aria-label="Season podium: 1 Jammu, 2 Srinagar, 3 Anantnag" className="relative flex h-[340px] min-w-0 flex-[0_1_460px] items-end gap-2.5 text-ink">
+          <div
+            role="img"
+            aria-label={live ? `Season podium: ${top3.map((r) => `${r.rank} ${r.name}`).join(", ")}` : "The season podium fills as students earn aura"}
+            className="relative flex h-[340px] min-w-0 flex-[0_1_460px] items-end gap-2.5 text-ink"
+          >
             <Chinu width={90} mood="big" decorative className="anim-wiggle absolute -top-1.5 left-[calc(50%-45px)]" />
-            {[
-              { place: 2, name: "Srinagar", h: "h-[190px]", bg: "bg-white", size: "text-[52px]" },
-              { place: 1, name: "Jammu", h: "h-[240px]", bg: "bg-lime", size: "text-[64px]" },
-              { place: 3, name: "Anantnag", h: "h-[150px]", bg: "bg-pink", size: "text-5xl" },
-            ].map((p) => (
+            {PODIUM.map((p) => (
               <div key={p.place} className={`flex flex-1 flex-col items-center rounded-t-[22px] border-[3px] border-b-0 border-ink pt-3.5 ${p.h} ${p.bg}`}>
                 <span className={`font-display leading-none font-extrabold ${p.size}`}>{p.place}</span>
-                <span className="text-[15px] font-extrabold">{p.name}</span>
+                <span className="text-[15px] font-extrabold">{live ? top3[p.place - 1]?.name : "?"}</span>
               </div>
             ))}
           </div>
@@ -99,15 +121,23 @@ export default function LeagueView() {
             the <span className="font-serif font-normal tracking-[-0.01em] italic">standings</span>
           </h2>
           <div className="flex flex-wrap gap-2.5">
-            <Toggle label="View" value={view} onPick={setView} options={[["districts", "all districts"], ["mine", `inside ${myDistrict}`]]} />
+            <Toggle label="View" value={view} onPick={setView} options={[["districts", "all districts"], ["mine", myDistrict ? `inside ${myDistrict}` : "inside my district"]]} />
             {isDistricts && (
               <Toggle label="Division" value={div} onPick={setDiv} options={[["all", "both divisions"], ["jammu", "Jammu div."], ["kashmir", "Kashmir div."]]} />
             )}
           </div>
         </div>
 
+        {!isDistricts && students.data && !students.data.district ? (
+          <div className="flex flex-col items-start gap-3 rounded-[32px] border-[3px] border-ink bg-white p-6 shadow-hard">
+            <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">{students.data.signedIn ? "Finish signing up to see your district." : "Sign in to see the students in your district."}</p>
+            <Link href={students.data.signedIn ? "/signup?next=/league?view=students" : "/signup?mode=login&next=/league?view=students"} className="flex min-h-12 items-center rounded-full bg-ink px-6 font-display text-lg font-extrabold text-lime">
+              {students.data.signedIn ? "finish signing up" : "sign in"}
+            </Link>
+          </div>
+        ) : (
         <div className="overflow-x-auto rounded-[32px] border-[3px] border-ink bg-white p-3 shadow-hard">
-          <ol className="flex min-w-[560px] flex-col gap-1.5" aria-label={isDistricts ? "District standings" : `Students in ${myDistrict}`}>
+          <ol className="flex min-w-[560px] flex-col gap-1.5" aria-label={isDistricts ? "District standings" : `Students in ${myDistrict}`} aria-busy={!shown}>
             <li aria-hidden="true" className="flex items-center gap-3.5 px-3.5 py-2 text-xs font-extrabold tracking-[0.1em] text-zinc-600">
               <span className="w-11">RANK</span>
               <span className="w-[190px]">{isDistricts ? "DISTRICT" : "STUDENT"}</span>
@@ -136,9 +166,13 @@ export default function LeagueView() {
                 </span>
               </li>
             ))}
+            {shown && list.length === 0 && <li className="px-3.5 py-4 text-[15px] font-bold text-zinc-600">Nobody has earned aura here this season yet. First one in sets the pace.</li>}
           </ol>
         </div>
-        <p className="mt-3.5 text-[13px] text-zinc-600">Standings, names and aura are sample data for the design.</p>
+        )}
+        <p className="mt-3.5 text-[13px] text-zinc-600">
+          {isDistricts ? "Moves count places gained or lost since Monday." : `Students who earned aura this season${shown?.total ? ` · ${shown.total} in all` : ""}. Moves are since Monday.`}
+        </p>
       </section>
 
       <section className="bg-ink text-white">
@@ -147,7 +181,7 @@ export default function LeagueView() {
             how it&apos;s <span className="font-serif font-normal tracking-[-0.01em] text-lime italic">scored.</span>
           </h2>
           <div className="flex flex-wrap gap-5">
-            {SCORING.map((s) => (
+            {scoring(season?.weeks ?? 8).map((s) => (
               <div key={s.n} className="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5 border-t-[3px] pt-5" style={{ borderColor: s.color }}>
                 <span className="font-display text-8xl leading-[0.8] font-extrabold tracking-[-0.06em] text-transparent" style={{ WebkitTextStroke: `2px ${s.color}` }}>{s.n}</span>
                 <h3 className="font-display text-[28px] font-extrabold tracking-[-0.03em]">{s.title}</h3>

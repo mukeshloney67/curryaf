@@ -4,13 +4,16 @@ import Link from "next/link";
 import { useState } from "react";
 import { Accent, Kicker, Lede, MAIN, PILL, TAG, Title } from "@/components/admin";
 import { toast } from "@/components/toast";
-import { QUEUE, type AdminQuestion, type QueueItem, type QueueKind } from "@/data/admin";
-import { plain, upsert, useAdmin } from "@/lib/admin";
+import { api, ApiError, errorText, refreshAll, useApi } from "@/lib/api";
 import { setQuery, WithQuery } from "@/lib/query";
+import type { ReviewItem, ReviewQueue } from "@/lib/types";
+
+type QueueKind = "reports" | "held";
+const flagBg = (flag: string) => (flag === "NO SOURCE FOUND" || flag === "TYPO" ? "#E4E4E7" : "#FF6A2B");
 
 const TABS: [QueueKind, string][] = [["reports", "reported by students"], ["held", "held by the AI check"]];
 const STEPS: [string, string, string][] = [
-  ["a student reports it", "Any student can flag a question in a mock. It is pulled from mocks straight away.", "#D4FF3F"],
+  ["a student reports it", "Any student can flag a question. Once two different students do, it is pulled from new sets straight away.", "#D4FF3F"],
   ["or the AI check holds it", "Every AI-made question is checked against your bank. No match means no student sees it.", "#FF8AD1"],
   ["you decide", "Keep it, fix it or remove it. The AI gives a second opinion, never the final word.", "#B9A6FF"],
   ["it goes back live", "Fixed and approved questions return to mocks and to the AI’s source material.", "#FFFFFF"],
@@ -28,41 +31,50 @@ function Queue({ start }: { start: QueueKind }) {
   const [tab, setTab] = useState<QueueKind>(start);
   // The card whose remove button has been tapped once.
   const [sure, setSure] = useState<string | null>(null);
-  const { questions, isOpen, closeItem, waiting, setQuestions, addLog } = useAdmin();
+  const [busy, setBusy] = useState<string | null>(null);
+  const { data, mutate } = useApi<ReviewQueue>("/api/admin/review");
 
-  const items = QUEUE.filter((i) => i.kind === tab && isOpen(i));
+  const items: ReviewItem[] = data ? (tab === "reports" ? data.reports : data.held) : [];
+  const waiting = (k: QueueKind) => data?.counts[k] ?? 0;
   const left = waiting(tab);
   const word = tab === "reports" ? "reported" : "held";
 
-  function keep(item: QueueItem) {
-    if (item.kind === "reports") {
-      setQuestions((list) => list.map((q) => (q.id === item.bankId ? { ...q, status: "live" } : q)));
-      addLog(`You kept #${item.id} and cleared its reports.`, "#FF8AD1");
-      toast("reports cleared. it's back in mocks.");
-    } else {
-      const twin = questions.find((q) => q.id !== item.bankId && plain(q.q) === plain(item.q));
-      if (twin) {
-        toast(`#${twin.id} already asks this. fix that one if needed, then throw this away.`, { label: "Open it", href: `/admin/questions/new?id=${twin.id}` });
-        return;
-      }
-      const approved: Omit<AdminQuestion, "id"> & { id?: string } = {
-        id: item.bankId, q: item.q, opts: item.opts, why: "", ...item.draft!, difficulty: "medium",
-        source: "ai", aiSource: true, status: "live", used: 0, right: null, origin: item.id,
-      };
-      setQuestions((list) => upsert(list, approved));
-      addLog(`You approved held question ${item.id} into the bank.`, "#D4FF3F");
-      toast("approved into the bank.", { label: "See the bank", href: "/admin/questions" });
+  async function act(item: ReviewItem, action: "keep" | "approve" | "remove", message: string, link?: { label: string; href: string }) {
+    setBusy(item.id);
+    try {
+      await api(`/api/admin/review/${item.id}`, { body: { action } });
+      toast(message, link);
+      setSure(null);
+      await mutate();
+      void refreshAll("/api/admin/");
+    } catch (e) {
+      const dup = e instanceof ApiError && e.code?.startsWith("duplicate:") ? e.code.slice(10) : null;
+      toast(dup ? `#${dup} already asks this. fix that one if needed, then throw this away.` : errorText(e), dup ? { label: "Open it", href: `/admin/questions/new?id=${dup}` } : undefined);
+    } finally {
+      setBusy(null);
     }
-    closeItem(item.id);
   }
 
-  function remove(item: QueueItem) {
+  const keep = (item: ReviewItem) =>
+    item.kind === "reports"
+      ? act(item, "keep", "reports cleared. it's back in mocks.")
+      : act(item, "approve", "approved into the bank.", { label: "See the bank", href: "/admin/questions" });
+
+  function remove(item: ReviewItem) {
     if (sure !== item.id) return setSure(item.id);
-    if (item.bankId) setQuestions((list) => list.filter((q) => q.id !== item.bankId));
-    closeItem(item.id);
-    setSure(null);
-    addLog(item.kind === "reports" ? `You removed reported question #${item.id}.` : `You threw away held question ${item.id}.`, "#FF6A2B");
-    toast(item.kind === "reports" ? "removed from the bank." : "thrown away.");
+    void act(item, "remove", item.kind === "reports" ? "removed from the bank." : "thrown away.");
+  }
+
+  async function askAI(item: ReviewItem) {
+    setBusy(item.id);
+    try {
+      await api(`/api/admin/review/${item.id}/opinion`, { method: "POST" });
+      await mutate();
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBusy(null);
+    }
   }
 
   return (
@@ -83,7 +95,7 @@ function Queue({ start }: { start: QueueKind }) {
             className={`inline-flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-full border-[2.5px] border-ink px-5 text-base font-extrabold ${tab === id ? "-rotate-[1.5deg] bg-ink text-white" : "bg-white"}`}
           >
             {label}
-            <span className="rounded-full bg-pink px-2.5 py-px text-[13px] font-extrabold text-ink">{waiting(id)}</span>
+            <span className="rounded-full bg-pink px-2.5 py-px text-[13px] font-extrabold text-ink">{data ? waiting(id) : "…"}</span>
           </button>
         ))}
       </div>
@@ -93,13 +105,13 @@ function Queue({ start }: { start: QueueKind }) {
           {items.map((it) => (
             <article key={it.id} className="anim-in flex flex-col gap-3.5 rounded-[26px] border-[2.5px] border-ink bg-white p-5 shadow-hard">
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-                <span className={TAG} style={{ background: it.flagBg }}>{it.flag}</span>
+                <span className={TAG} style={{ background: flagBg(it.flag) }}>{it.flag}</span>
                 <span className="text-[13px] font-bold text-zinc-600">#{it.id} · {it.topic} · {it.origin}</span>
               </div>
               <h2 className="font-display text-2xl leading-[1.2] font-extrabold tracking-[-0.02em]">{it.q}</h2>
               <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-2">
                 {it.opts.map((o, i) => (
-                  <span key={o} className={`flex min-h-11 items-center gap-2.5 rounded-[14px] border-2 border-ink px-3 py-1.5 text-[15px] font-semibold ${optionLook(it.marks[i])}`}>
+                  <span key={`${i}-${o}`} className={`flex min-h-11 items-center gap-2.5 rounded-[14px] border-2 border-ink px-3 py-1.5 text-[15px] font-semibold ${optionLook(it.marks[i])}`}>
                     <span className="font-extrabold">{"ABCD"[i]}</span>
                     <span className="flex-1">{o}</span>
                     <span className="text-[11px] font-extrabold tracking-[0.08em]">{it.marks[i]}</span>
@@ -113,23 +125,30 @@ function Queue({ start }: { start: QueueKind }) {
                   <span className="text-[13px] leading-[1.45] font-semibold text-zinc-700">{it.problemMeta}</span>
                 </div>
                 <div className={`${BOX} bg-cream`}>
-                  <span className={KICK}>{it.helpKicker}</span>
-                  <span className="text-[15px] leading-[1.45] font-semibold">{it.help}</span>
+                  <span className={KICK}>{it.kind === "reports" ? "AI SECOND OPINION" : "WHAT TO DO"}</span>
+                  {it.opinion ? (
+                    <span className="text-[15px] leading-[1.45] font-semibold">{it.opinion}</span>
+                  ) : (
+                    <button type="button" disabled={busy === it.id} onClick={() => askAI(it)} className="min-h-11 cursor-pointer self-start text-[15px] font-extrabold underline underline-offset-[3px] disabled:cursor-wait">
+                      {busy === it.id ? "asking…" : "Ask the AI to look at it"}
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="flex flex-wrap gap-2.5">
-                <button type="button" onClick={() => keep(it)} className={`${PILL} bg-lime`}>{it.kind === "reports" ? "Keep as is, clear reports" : "Approve into the bank"}</button>
-                <Link href={it.kind === "reports" ? `/admin/questions/new?id=${it.bankId}` : `/admin/questions/new?held=${it.id}`} className={`${PILL} bg-white`}>Edit it</Link>
-                <button type="button" onClick={() => remove(it)} onBlur={() => setSure(null)} className={`${PILL} ${sure === it.id ? "bg-orange" : ""}`}>
+                <button type="button" disabled={busy === it.id} onClick={() => keep(it)} className={`${PILL} bg-lime`}>{it.kind === "reports" ? "Keep as is, clear reports" : "Approve into the bank"}</button>
+                <Link href={it.kind === "reports" ? `/admin/questions/new?id=${it.bankId}&fixing=1` : `/admin/questions/new?id=${it.bankId}`} className={`${PILL} bg-white`}>Edit it</Link>
+                <button type="button" disabled={busy === it.id} onClick={() => remove(it)} onBlur={() => setSure(null)} className={`${PILL} ${sure === it.id ? "bg-orange" : ""}`}>
                   {sure === it.id ? "Tap again to confirm" : it.kind === "reports" ? "Remove from bank" : "Throw it away"}
                 </button>
               </div>
             </article>
           ))}
-          {left === 0 && <p className="rounded-[26px] border-[2.5px] border-dashed border-ink bg-white p-6 text-center font-serif text-[26px] italic">desk is clear. nothing {word} right now.</p>}
+          {!data && <p className="rounded-[26px] border-[2.5px] border-dashed border-ink bg-white p-6 text-center font-serif text-[26px] italic" aria-busy="true">loading the queue…</p>}
+          {data && left === 0 && <p className="rounded-[26px] border-[2.5px] border-dashed border-ink bg-white p-6 text-center font-serif text-[26px] italic">desk is clear. nothing {word} right now.</p>}
           {left > 0 && (
             <p className="text-sm font-bold text-zinc-700" aria-live="polite">
-              {items.length ? `Showing ${items.length} of ${left} ${word} questions · oldest first` : `${left} more ${word} questions are waiting. This preview only carries two sample cards per queue.`}
+              {`${left} ${word} question${left === 1 ? "" : "s"} · ${tab === "reports" ? "most reported first" : "oldest first"}`}
             </p>
           )}
         </section>

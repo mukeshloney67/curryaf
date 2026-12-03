@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import Gate from "@/components/Gate";
 import { AppNav, SiteFooter } from "@/components/site";
 import { ArrowCircle, Chinu, Marquee } from "@/components/ui";
 import {
-  HEATS, MAX_QS, MIN_QS, QUICK_PICKS, SAMPLE_RECENT, SUBJECTS, TIME_TIERS, TOPIC_IDEAS, WEAK_SPOTS,
+  HEATS, MAX_QS, MIN_QS, QUICK_PICKS, SUBJECTS, TIME_TIERS, TOPIC_IDEAS,
   configFromQuery, heatLabel, minutesFor, playHref, subjectLabel,
-  type MockConfig, type RecentMock,
+  type Heat, type MockConfig, type Subject,
 } from "@/data/weakspot";
+import { useApi } from "@/lib/api";
 import { WithQuery } from "@/lib/query";
-import { useStored } from "@/lib/store";
+import type { WeakBuilder } from "@/lib/types";
 
 const CHIP = "flex min-h-[46px] cursor-pointer items-center gap-2 rounded-full border-[2.5px] border-ink px-4 text-[15px] font-extrabold";
 const chipOn = (on: boolean, off: string) => (on ? "-rotate-2 bg-ink text-white" : `${off} text-ink`);
@@ -26,23 +28,39 @@ function lockFor(topic: string): [label: string, pct: number, color: string] {
   return ["locked in.", 100, "#D4FF3F"];
 }
 
+const SUBJECT_IDS = SUBJECTS.map(([id]) => id);
+const asSubject = (s: string): Subject => (SUBJECT_IDS.includes(s as Subject) ? (s as Subject) : "auto");
+const asHeat = (h: string): Heat => (HEATS.some((x) => x.id === h) ? (h as Heat) : "exam");
+const dayShort = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+
 export default function BuilderView() {
-  return <WithQuery>{(q) => <Builder initial={configFromQuery(q)} />}</WithQuery>;
+  return (
+    <Gate fallback={<div className="min-h-screen bg-ink" aria-busy="true" />}>
+      {() => <WithQuery>{(q) => <Builder initial={configFromQuery(q)} />}</WithQuery>}
+    </Gate>
+  );
 }
 
 function Builder({ initial }: { initial: MockConfig }) {
   const [cfg, setCfg] = useState<MockConfig>(initial);
-  const [recent] = useStored<RecentMock[]>("weakspot-recent", SAMPLE_RECENT);
+  const { data } = useApi<WeakBuilder>("/api/weak-spot");
   const set = (patch: Partial<MockConfig>) => setCfg((c) => ({ ...c, ...patch }));
+  const weakest = data?.weakSpots ?? [];
+  const recent = data?.recent ?? [];
+  const open = data?.open ?? null;
+  const ai = data?.ai;
+  // The admin caps how long a mock can be.
+  const maxQs = Math.max(MIN_QS, Math.min(MAX_QS, ai?.maxQs ?? MAX_QS));
+  const n = Math.min(cfg.n, maxQs);
 
-  const mins = minutesFor(cfg.n);
-  const perQ = Math.round((mins * 60) / cfg.n);
+  const mins = minutesFor(n);
+  const perQ = Math.round((mins * 60) / n);
   const [lockLabel, lockPct, lockColor] = lockFor(cfg.topic);
   const ready = cfg.topic.trim().length >= 3;
   const order: [string, string, string?][] = [
     ["topic", ready ? cfg.topic.trim() : "not picked yet", ready ? undefined : "text-pink"],
     ["subject", subjectLabel(cfg.subject)],
-    ["questions", String(cfg.n)],
+    ["questions", String(n)],
     ["time", `${mins} min`, "text-lime"],
     ["heat", heatLabel(cfg.heat)],
     ["negative marking", cfg.neg ? "−0.25 each" : "off"],
@@ -91,6 +109,19 @@ function Builder({ initial }: { initial: MockConfig }) {
 
       <main className="page-wrap flex flex-wrap items-start gap-8 pt-12 pb-20">
         <div className="flex min-w-0 flex-[999_1_640px] flex-col gap-7">
+          {open && (open.begun ? (open.secondsLeft ?? 0) > 0 : true) && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-[26px] border-[3px] border-ink bg-orange px-5 py-4 shadow-hard-sm">
+              <span className="flex min-w-0 flex-col">
+                <span className="text-xs font-extrabold tracking-[0.12em]">{open.begun ? "STILL ON THE CLOCK" : "COOKED AND WAITING"}</span>
+                <span className="font-display text-[22px] leading-[1.1] font-extrabold tracking-[-0.02em] break-words">
+                  “{open.topic}” · {open.n} Qs{open.begun && open.secondsLeft !== null ? ` · ${Math.ceil(open.secondsLeft / 60)} min left` : ""}
+                </span>
+              </span>
+              <Link href={`/weak-spot/play?id=${open.id}`} className="flex min-h-12 items-center rounded-full bg-ink px-5 font-display text-base font-extrabold text-lime">
+                {open.begun ? "carry on" : "start it"}
+              </Link>
+            </div>
+          )}
           {/* 01 · topic */}
           <section aria-labelledby="ws-s1" className={`${CARD} bg-white`}>
             <div className="flex items-baseline gap-3.5">
@@ -119,18 +150,24 @@ function Builder({ initial }: { initial: MockConfig }) {
             </div>
 
             <div className="flex flex-col gap-2.5">
-              <span className="text-[13px] font-extrabold tracking-[0.1em]">FROM YOUR STATS · YOUR 4 WEAKEST</span>
-              <div className="flex flex-wrap gap-2.5">
-                {WEAK_SPOTS.map((w) => {
-                  const on = cfg.topic === w.label;
-                  return (
-                    <button key={w.label} type="button" aria-pressed={on} onClick={() => set({ topic: w.label, subject: w.subject })} className={`${CHIP} ${chipOn(on, "bg-pink")}`}>
-                      {w.label}
-                      <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-extrabold text-pink">{w.acc}%</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <span className="text-[13px] font-extrabold tracking-[0.1em]">FROM YOUR STATS{weakest.length ? ` · YOUR ${weakest.length} WEAKEST` : ""}</span>
+              {weakest.length ? (
+                <div className="flex flex-wrap gap-2.5">
+                  {weakest.map((w) => {
+                    const on = cfg.topic === w.label;
+                    return (
+                      <button key={w.label} type="button" aria-pressed={on} onClick={() => set({ topic: w.label, subject: asSubject(w.subject) })} className={`${CHIP} ${chipOn(on, "bg-pink")}`}>
+                        {w.label}
+                        <span className="rounded-full bg-ink px-2 py-0.5 text-xs font-extrabold text-pink">{w.acc}%</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-sm font-semibold text-zinc-600" aria-busy={!data}>
+                  {data ? "Answer at least 5 questions on a J&K GK or Static GK topic and your weakest ones show up here." : "…"}
+                </p>
+              )}
             </div>
             <div className="flex flex-col gap-2.5">
               <span className="text-[13px] font-extrabold tracking-[0.1em]">OR STEAL ONE OF THESE</span>
@@ -166,7 +203,7 @@ function Builder({ initial }: { initial: MockConfig }) {
             </div>
             <div className="flex flex-wrap items-end justify-between gap-[18px]">
               <div className="flex items-baseline gap-2.5">
-                <span className="font-display text-[clamp(110px,11vw,160px)] leading-[0.78] font-extrabold tracking-[-0.07em] tabular-nums">{cfg.n}</span>
+                <span className="font-display text-[clamp(110px,11vw,160px)] leading-[0.78] font-extrabold tracking-[-0.07em] tabular-nums">{n}</span>
                 <span className="font-serif text-[34px] italic">questions</span>
               </div>
               <div className="flex rotate-2 flex-col gap-0.5 rounded-[26px] bg-ink px-[22px] py-4 text-white" aria-live="polite">
@@ -176,24 +213,24 @@ function Builder({ initial }: { initial: MockConfig }) {
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="ws-n" className="text-[15px] font-extrabold">drag to pick, {MIN_QS} to {MAX_QS}</label>
+              <label htmlFor="ws-n" className="text-[15px] font-extrabold">drag to pick, {MIN_QS} to {maxQs}</label>
               <input
                 id="ws-n"
                 type="range"
                 min={MIN_QS}
-                max={MAX_QS}
+                max={maxQs}
                 step={1}
-                value={cfg.n}
+                value={n}
                 onChange={(e) => set({ n: Number(e.target.value) })}
-                aria-valuetext={`${cfg.n} questions, ${mins} minutes`}
+                aria-valuetext={`${n} questions, ${mins} minutes`}
                 className="h-11 w-full cursor-pointer accent-ink"
               />
-              <div className="flex justify-between text-[13px] font-extrabold" aria-hidden="true"><span>{MIN_QS}</span><span>{MAX_QS}</span></div>
+              <div className="flex justify-between text-[13px] font-extrabold" aria-hidden="true"><span>{MIN_QS}</span><span>{maxQs}</span></div>
             </div>
             <div role="group" aria-label="Quick picks" className="flex flex-wrap gap-2">
-              {QUICK_PICKS.map((n) => (
-                <button key={n} type="button" aria-pressed={cfg.n === n} onClick={() => set({ n })} className={`min-h-[46px] min-w-[58px] cursor-pointer rounded-full border-[2.5px] border-ink px-3.5 font-display text-base font-extrabold ${cfg.n === n ? "bg-ink text-lime" : "bg-white"}`}>
-                  {n}
+              {QUICK_PICKS.filter((k) => k <= maxQs).map((k) => (
+                <button key={k} type="button" aria-pressed={n === k} onClick={() => set({ n: k })} className={`min-h-[46px] min-w-[58px] cursor-pointer rounded-full border-[2.5px] border-ink px-3.5 font-display text-base font-extrabold ${n === k ? "bg-ink text-lime" : "bg-white"}`}>
+                  {k}
                 </button>
               ))}
             </div>
@@ -276,31 +313,35 @@ function Builder({ initial }: { initial: MockConfig }) {
           </section>
 
           {/* recently cooked */}
-          <section aria-labelledby="ws-recent" className="flex flex-col gap-3.5">
-            <h2 id="ws-recent" className="font-display text-[34px] font-extrabold tracking-[-0.04em]">
-              recently cooked <span className="font-serif font-normal tracking-normal italic">by you</span>
-            </h2>
-            <ul className="flex flex-col gap-2.5">
-              {recent.slice(0, 5).map((r, i) => {
-                const pct = r.score / r.n;
-                const bg = pct >= 0.7 ? "bg-lime" : pct >= 0.5 ? "bg-mango" : "bg-pink";
-                return (
-                  <li key={`${r.topic}-${i}`} className="flex flex-wrap items-center gap-x-[18px] gap-y-3 rounded-[22px] border-[2.5px] border-ink bg-white py-3 pr-3 pl-5">
-                    <span className="flex min-w-0 flex-[1_1_240px] flex-col">
-                      <span className="text-[17px] font-extrabold">{r.topic}</span>
-                      <span className="text-[13px] font-semibold text-zinc-600">{r.n} Qs · {minutesFor(r.n)} min · {heatLabel(r.heat)} · {r.when}</span>
-                    </span>
-                    <span className={`rounded-[14px] border-[2.5px] border-ink px-3 py-1.5 font-display text-xl font-extrabold tracking-[-0.03em] ${bg}`}>
-                      {r.score}/{r.n}
-                    </span>
-                    <button type="button" onClick={() => { set({ topic: r.topic, n: r.n, heat: r.heat }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="min-h-[46px] cursor-pointer rounded-full border-[2.5px] border-ink bg-white px-[18px] text-sm font-extrabold">
-                      run it back
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+          {recent.length > 0 && (
+            <section aria-labelledby="ws-recent" className="flex flex-col gap-3.5">
+              <h2 id="ws-recent" className="font-display text-[34px] font-extrabold tracking-[-0.04em]">
+                recently cooked <span className="font-serif font-normal tracking-normal italic">by you</span>
+              </h2>
+              <ul className="flex flex-col gap-2.5">
+                {recent.map((r) => {
+                  const pct = r.n ? r.right / r.n : 0;
+                  const bg = pct >= 0.7 ? "bg-lime" : pct >= 0.5 ? "bg-mango" : "bg-pink";
+                  const heat = asHeat(r.heat);
+                  return (
+                    <li key={r.id} className="flex flex-wrap items-center gap-x-[18px] gap-y-3 rounded-[22px] border-[2.5px] border-ink bg-white py-3 pr-3 pl-5">
+                      <span className="flex min-w-0 flex-[1_1_240px] flex-col">
+                        <span className="text-[17px] font-extrabold break-words">{r.topic}</span>
+                        <span className="text-[13px] font-semibold text-zinc-600">{r.n} Qs · {minutesFor(r.n)} min · {heatLabel(heat)} · {dayShort(r.finishedAt)}</span>
+                      </span>
+                      <span className={`rounded-[14px] border-[2.5px] border-ink px-3 py-1.5 font-display text-xl font-extrabold tracking-[-0.03em] ${bg}`} aria-label={`${r.right} right out of ${r.n}`}>
+                        {r.right}/{r.n}
+                      </span>
+                      <Link href={`/weak-spot/play?id=${r.id}`} className="flex min-h-[46px] items-center rounded-full border-[2.5px] border-ink bg-white px-[18px] text-sm font-extrabold">report</Link>
+                      <button type="button" onClick={() => { set({ topic: r.topic, n: r.n, heat, subject: asSubject(r.subject) }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="min-h-[46px] cursor-pointer rounded-full border-[2.5px] border-ink bg-white px-[18px] text-sm font-extrabold">
+                        run it back
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
         </div>
 
         {/* order summary */}
@@ -319,10 +360,10 @@ function Builder({ initial }: { initial: MockConfig }) {
           </dl>
           <div className="flex flex-wrap items-baseline justify-between gap-2.5">
             <span className="font-serif text-[26px] italic">total</span>
-            <span className="font-display text-[28px] font-extrabold tracking-[-0.03em] text-lime">{cfg.n} fresh Qs · {mins}:00</span>
+            <span className="font-display text-[28px] font-extrabold tracking-[-0.03em] text-lime">{n} Qs · {mins}:00</span>
           </div>
           {ready ? (
-            <Link href={playHref({ ...cfg, topic: cfg.topic.trim() })} className="flex min-h-[66px] items-center justify-between gap-3 rounded-full bg-lime pr-2 pl-6 font-display text-[22px] font-extrabold tracking-[-0.02em] text-ink shadow-[4px_4px_0_#FF8AD1]">
+            <Link href={playHref({ ...cfg, n, topic: cfg.topic.trim() })} className="flex min-h-[66px] items-center justify-between gap-3 rounded-full bg-lime pr-2 pl-6 font-display text-[22px] font-extrabold tracking-[-0.02em] text-ink shadow-[4px_4px_0_#FF8AD1]">
               cook my mock <ArrowCircle size={50} bg="#0B0B0F" color="#D4FF3F" />
             </Link>
           ) : (
@@ -330,8 +371,18 @@ function Builder({ initial }: { initial: MockConfig }) {
               name a topic first
             </button>
           )}
-          <p className="text-[13px] leading-normal text-zinc-400">Questions are written fresh by AI from JKSSB-style papers and checked before they reach you. Spot a wrong one? Report it for +25 aura.</p>
-          <p className="rounded-2xl border-2 border-dashed border-zinc-700 px-3 py-2.5 text-[13px] leading-normal text-zinc-400">Free plan: [N] weak spot mocks a day. Pro: unlimited.</p>
+          <p className="text-[13px] leading-normal text-zinc-400">
+            {ai?.on
+              ? "Part of each mock comes from the question bank and part is written fresh by AI in the JKSSB style, with every answer checked before it reaches you."
+              : "Questions come from the CurryAF question bank, checked before they went live."}{" "}
+            Spot a wrong one? Report it, and if it gets fixed you earn +25 aura.
+          </p>
+          {ai?.on && (
+            <p className="rounded-2xl border-2 border-dashed border-zinc-700 px-3 py-2.5 text-[13px] leading-normal text-zinc-400">
+              Fresh AI questions: {ai.left} of {ai.perDay} mock{ai.perDay === 1 ? "" : "s"} left today
+              {ai.tier === "free" && ai.proPerDay > ai.freePerDay ? ` (Pro gets ${ai.proPerDay} a day)` : ""}. After that, mocks come from the question bank, as many as you like.
+            </p>
+          )}
         </aside>
       </main>
 

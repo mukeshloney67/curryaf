@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { Accent, CARD, H2, Icon, Kicker, Lede, MAIN, PILL, Title } from "@/components/admin";
-import { COVERAGE, IMPORT_FILE, SAMPLE_LOG, SEED_QUESTIONS, SPEND, THIN_BELOW, type LogEntry } from "@/data/admin";
-import { useAdmin } from "@/lib/admin";
+import { useApi } from "@/lib/api";
+import type { AdminOverview } from "@/lib/types";
+
+/** Subjects with fewer live questions than this are flagged as thin. */
+const THIN_BELOW = 100;
 
 const STAT = "flex flex-col gap-1 rounded-[22px] border-[2.5px] border-ink bg-white p-[18px]";
 const STAT_LABEL = "text-xs font-extrabold tracking-[0.12em]";
@@ -14,9 +17,8 @@ const COUNT_WORDS = ["Nothing needs", "One thing needs", "Two things need", "Thr
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 const plural = (n: number, word: string) => `${word}${n === 1 ? "" : "s"}`;
 
-function ago(entry: LogEntry, now: number) {
-  if (!entry.at) return entry.when;
-  const mins = Math.floor((now - entry.at) / 60_000);
+function ago(at: string, now: number) {
+  const mins = Math.floor((now - Date.parse(at)) / 60_000);
   if (mins < 1) return "just now";
   if (mins < 60) return `${mins} min ago`;
   const hours = Math.floor(mins / 60);
@@ -24,21 +26,26 @@ function ago(entry: LogEntry, now: number) {
 }
 
 export default function OverviewView() {
-  const { questions, bankTotal, waiting, flaggedLeft, bulk, log } = useAdmin();
-  const reports = waiting("reports");
-  const held = waiting("held");
+  const { data: ov } = useApi<AdminOverview>("/api/admin/overview");
+  if (!ov) return <main className={MAIN} aria-busy="true" />;
+  const { reports, held } = ov;
+  const imp = ov.import;
+  const impLeft = imp ? imp.flaggedLeft + imp.cleanLeft : 0;
 
   const needs = [
     {
-      show: flaggedLeft > 0, href: "/admin/import", kicker: "PDF READY", big: flaggedLeft, title: IMPORT_FILE.name.replace(".pdf", ""),
-      detail: bulk
-        ? `The ${IMPORT_FILE.clean} clean questions are in. ${flaggedLeft} flagged ${plural(flaggedLeft, "one")} still need you.`
-        : `${IMPORT_FILE.found} questions pulled out. ${IMPORT_FILE.clean} look clean, ${flaggedLeft} ${flaggedLeft === 1 ? "is" : "are"} flagged for you to check.`,
+      show: !!imp && (imp.status === "reading" || impLeft > 0), href: `/admin/import${imp ? `?id=${imp.id}` : ""}`, kicker: imp?.status === "reading" ? "READING PDF" : "PDF READY",
+      big: imp?.status === "reading" ? "…" : impLeft, title: imp?.name.replace(/\.pdf$/i, "") ?? "",
+      detail: !imp ? "" : imp.status === "reading"
+        ? "The AI is reading the paper. This takes a few minutes for a long one."
+        : imp.cleanLeft === 0
+          ? `The clean questions are in. ${imp.flaggedLeft} flagged ${plural(imp.flaggedLeft, "one")} still need you.`
+          : `${imp.found} questions pulled out. ${imp.clean} look clean, ${imp.found - imp.clean} ${imp.found - imp.clean === 1 ? "is" : "are"} flagged for you to check.`,
       cta: "review the import", look: "-rotate-[0.6deg] bg-lime",
     },
     {
       show: reports > 0, href: "/admin/review", kicker: "STUDENT REPORTS", big: reports, title: `${plural(reports, "question")} reported`,
-      detail: "Most common reason: “two options look right”. All of them are hidden from mocks until you decide.",
+      detail: "Questions reported by two or more students are hidden from new sets until you decide.",
       cta: "open reports", look: "rotate-[0.5deg] bg-pink",
     },
     {
@@ -48,14 +55,11 @@ export default function OverviewView() {
     },
   ].filter((n) => n.show);
 
-  // Questions added or removed here move the sample subject counts.
-  const shift = (subject: string) =>
-    questions.filter((q) => q.subject === subject).length - SEED_QUESTIONS.filter((q) => q.subject === subject).length;
-  const cover = COVERAGE.map(([label, base]) => ({ label, n: Math.max(0, base + shift(label)) }));
-  const biggest = Math.max(...cover.map((c) => c.n));
-  const spent = Math.round((SPEND.used / SPEND.cap) * 100);
-  const recent = [...log, ...SAMPLE_LOG].slice(0, 4);
-  const now = log[0]?.at ? Math.max(Date.now(), log[0].at) : 0;
+  const cover = ov.coverage;
+  const biggest = Math.max(1, ...cover.map((c) => c.n));
+  const spent = ov.spend.cap ? Math.min(100, Math.round((ov.spend.used / ov.spend.cap) * 100)) : 0;
+  const recent = ov.log;
+  const now = Date.now();
 
   return (
     <main className={`${MAIN} gap-8`}>
@@ -97,29 +101,29 @@ export default function OverviewView() {
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-3.5">
           <div className={STAT}>
             <span className={STAT_LABEL}>QUESTIONS IN THE BANK</span>
-            <span className={STAT_BIG}>{bankTotal.toLocaleString("en-IN")}</span>
-            <span className={STAT_NOTE}>+64 this week · 312 from PYQs</span>
+            <span className={STAT_BIG}>{ov.bankTotal.toLocaleString("en-IN")}</span>
+            <span className={STAT_NOTE}>+{ov.week.added} this week · {ov.week.pyq} from PYQs</span>
           </div>
           <div className={STAT}>
             <span className={STAT_LABEL}>AI MOCKS MADE TODAY</span>
-            <span className={STAT_BIG}>183</span>
-            <span className={STAT_NOTE}>by 121 students · 3,140 questions</span>
+            <span className={STAT_BIG}>{ov.week.aiMocks}</span>
+            <span className={STAT_NOTE}>by {ov.week.aiStudents} {plural(ov.week.aiStudents, "student")} · {ov.week.aiQuestions.toLocaleString("en-IN")} fresh questions</span>
           </div>
           <div className={`${STAT} gap-2`}>
             <span className={STAT_LABEL}>AI SPEND THIS MONTH</span>
             <span className="flex flex-wrap items-baseline gap-1.5 font-display font-extrabold tracking-[-0.05em]">
-              <span className="text-5xl leading-[1.05]">{rupees(SPEND.used)}</span>
-              <span className="text-xl text-zinc-600">/ {rupees(SPEND.cap)}</span>
+              <span className="text-5xl leading-[1.05]">{rupees(ov.spend.used)}</span>
+              <span className="text-xl text-zinc-600">/ {rupees(ov.spend.cap)}</span>
             </span>
             <span role="img" aria-label={`${spent} percent of the monthly cap used`} className="block h-3.5 overflow-hidden rounded-full border-2 border-ink bg-cream">
               <span className="anim-grow block h-full bg-lime" style={{ width: `${spent}%` }} />
             </span>
-            <span className={STAT_NOTE}>about ₹16 per AI mock · on track</span>
+            <span className={STAT_NOTE}>{ov.week.perMock !== null ? `about ${rupees(ov.week.perMock)} per AI mock · ` : ""}{spent >= ov.spend.warnAt ? "close to the cap" : "on track"}</span>
           </div>
           <div className="flex flex-col gap-1 rounded-[22px] bg-ink p-[18px] text-white">
             <span className={`${STAT_LABEL} text-zinc-400`}>REPORTED BY STUDENTS</span>
-            <span className={`${STAT_BIG} text-pink`}>0.3%</span>
-            <span className="text-sm font-bold text-zinc-300">of questions served this week</span>
+            <span className={`${STAT_BIG} text-pink`}>{ov.week.reportedPct}%</span>
+            <span className="text-sm font-bold text-zinc-300">of answers given this week</span>
           </div>
         </div>
       </section>
@@ -150,12 +154,13 @@ export default function OverviewView() {
         <section aria-labelledby="ad-recent" className="flex min-w-0 flex-[2_1_320px] flex-col gap-3">
           <h2 id="ad-recent" className={H2}>lately</h2>
           <ul className="flex flex-col gap-2.5">
-            {recent.map((r, i) => (
-              <li key={`${r.at ?? i}-${r.text}`} className="flex items-start gap-3 rounded-[18px] border-2 border-ink bg-white px-3.5 py-3">
+            {recent.length === 0 && <li className="rounded-[18px] border-2 border-dashed border-ink bg-white px-3.5 py-3 text-[15px] font-bold">Nothing yet. What you do here shows up in this list.</li>}
+            {recent.map((r) => (
+              <li key={`${r.at}-${r.text}`} className="flex items-start gap-3 rounded-[18px] border-2 border-ink bg-white px-3.5 py-3">
                 <span aria-hidden="true" className="mt-[5px] size-3 shrink-0 rounded-full border-2 border-ink" style={{ background: r.color }} />
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-[15px] leading-[1.4] font-bold">{r.text}</span>
-                  <span className="text-[13px] font-semibold text-zinc-600">{ago(r, now)}</span>
+                  <span className="text-[13px] font-semibold text-zinc-600">{ago(r.at, now)}</span>
                 </span>
               </li>
             ))}

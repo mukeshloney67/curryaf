@@ -6,15 +6,21 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/toast";
 import { ArrowCircle, Burst, Chinu, Grain, Logo, Marquee } from "@/components/ui";
 import { DISTRICTS } from "@/data/sample";
+import { api, errorText, useApi } from "@/lib/api";
+import { authClient, toE164 } from "@/lib/auth-client";
 import { WithQuery } from "@/lib/query";
-import { useProfile } from "@/lib/user";
+import type { Me, PublicInfo } from "@/lib/types";
+import { useMe } from "@/lib/user";
 
 type Mode = "signup" | "login";
 
-const RESEND_SECONDS = 27;
+const RESEND_SECONDS = 30;
 
 const VOID = "#07070A";
 const GOAL_EXAMS = ["Patwari", "Naib Tehsildar", "Junior Assistant", "Supervisor", "Constable", "Other"];
+
+/** Only our own pages, never another site. */
+const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith("//") ? n : null);
 const GOALS = [
   { id: "chill", label: "chill", sub: "5 Qs a day", color: "#B9A6FF" },
   { id: "serious", label: "locked in", sub: "15 Qs a day", color: "#D4FF3F" },
@@ -75,16 +81,19 @@ export default function SignupView() {
     <WithQuery>
       {(query) => {
         const start: Mode = query.get("mode") === "login" ? "login" : "signup";
-        return <Signup key={start} start={start} />;
+        return <Signup key={start} start={start} next={safeNext(query.get("next"))} />;
       }}
     </WithQuery>
   );
 }
 
-function Signup({ start }: { start: Mode }) {
+function Signup({ start, next }: { start: Mode; next: string | null }) {
   const router = useRouter();
+  const { me, signedIn, mutate } = useMe();
+  const { data: info } = useApi<PublicInfo>("/api/public");
   const [mode, setMode] = useState<Mode>(start);
   const [step, setStep] = useState(1);
+  const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [name, setName] = useState("");
@@ -94,7 +103,16 @@ function Signup({ start }: { start: Mode }) {
   const [district, setDistrict] = useState("Srinagar");
   const [error, setError] = useState("");
   const [resendIn, setResendIn] = useState(RESEND_SECONDS);
-  const [, setProfile] = useProfile();
+  const goal_exams = info?.exams.length ? [...info.exams.filter((e) => e !== "Other"), "Other"] : GOAL_EXAMS;
+  const auth = info?.auth ?? me?.auth;
+  const home = next ?? "/dashboard";
+
+  // Already signed in: finished accounts go straight in; new ones land on the vibe check.
+  useEffect(() => {
+    if (!signedIn) return;
+    if (signedIn.profile) router.replace(home);
+    else setStep(3);
+  }, [signedIn, router, home]);
 
   useEffect(() => {
     if (step !== 2) return;
@@ -106,6 +124,7 @@ function Signup({ start }: { start: Mode }) {
   const total = isLogin ? 2 : 3;
   const pct = Math.round((step / total) * 100);
   const shownPhone = phone.trim() || "98765 43210";
+  const digits = phone.replace(/\D/g, "").slice(-10);
   const chinuSays = step === 1 ? (isLogin ? "welcome back. we missed you fr." : "bestie, lock in.") : step === 2 ? "no peeking at the group chat." : "ok now give us the vibe.";
 
   function goTo(n: number) {
@@ -118,37 +137,71 @@ function Signup({ start }: { start: Mode }) {
     goTo(1);
   }
 
-  function sendOtp() {
-    if (phone.replace(/\D/g, "").length !== 10) {
-      setError("enter your 10-digit phone number.");
+  async function sendOtp(resend = false) {
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      setError("enter your 10-digit mobile number.");
+      return;
+    }
+    setBusy(true);
+    const { error: e } = await authClient.phoneNumber.sendOtp({ phoneNumber: toE164(digits) });
+    setBusy(false);
+    if (e) {
+      setError(e.status === 429 ? "too many tries. wait a few minutes and go again." : (e.message ?? "couldn't send the code. try again.").toLowerCase());
       return;
     }
     setOtp(["", "", "", "", "", ""]);
     setResendIn(RESEND_SECONDS);
-    goTo(2);
+    if (resend) toast("new code sent.");
+    else goTo(2);
   }
 
-  function google() {
-    toast("Google sign-in isn't connected yet, so we skipped ahead.");
-    setProfile((p) => ({ ...p, google: true }));
-    if (isLogin) router.push("/dashboard");
-    else goTo(3);
+  async function google() {
+    if (!auth?.googleEnabled) {
+      toast("Google sign-in isn't switched on yet. Use your phone number.");
+      return;
+    }
+    setBusy(true);
+    const { error: e } = await authClient.signIn.social({ provider: "google", callbackURL: `/signup${next ? `?next=${encodeURIComponent(next)}` : ""}` });
+    if (e) {
+      setBusy(false);
+      toast(e.message ?? "Google sign-in didn't work. Try again.");
+    }
   }
 
-  function verify() {
-    // Front-end only for now: any 6 digits move on. Real OTP check comes with the backend.
-    if (otp.join("").length !== 6) {
+  async function verify() {
+    const code = otp.join("");
+    if (code.length !== 6) {
       setError("type all 6 digits.");
       return;
     }
-    setProfile((p) => ({ ...p, phone: phone.replace(/\D/g, "") }));
-    if (isLogin) router.push("/dashboard");
+    setBusy(true);
+    const { error: e } = await authClient.phoneNumber.verify({ phoneNumber: toE164(digits), code });
+    if (e) {
+      setBusy(false);
+      setError(/expired/i.test(e.message ?? "") ? "that code expired. send a new one." : e.status === 403 || /too many/i.test(e.message ?? "") ? "too many wrong tries. send a new code." : "that code isn't right. check the text and try again.");
+      return;
+    }
+    const fresh = await mutate();
+    setBusy(false);
+    if (fresh?.signedIn && fresh.profile) router.replace(home);
     else goTo(3);
   }
 
-  function finish() {
-    setProfile((p) => ({ ...p, name: name.trim() || p.name, avatar, district, exam, goal }));
-    router.push("/dashboard");
+  async function finish() {
+    if (!name.trim()) {
+      setError("tell us what to call you.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const fresh = await api<Me>("/api/me/profile", { body: { name: name.trim(), avatar, district, exam, goal } });
+      await mutate(fresh, { revalidate: false });
+      toast("+50 aura for joining. welcome in.");
+      router.replace(home);
+    } catch (e) {
+      setBusy(false);
+      setError(errorText(e).toLowerCase());
+    }
   }
 
   return (
@@ -171,7 +224,7 @@ function Signup({ start }: { start: Mode }) {
           <Logo size={26} />
           <span className="flex items-center gap-2 rounded-full border-[1.5px] border-zinc-800 bg-[#0F0F14] px-3.5 py-2 text-[13px] font-bold text-zinc-300">
             <span className="anim-pulse block size-2 rounded-full bg-lime" />
-            [N] aspirants locked in rn
+            {info ? `${info.counts.students.toLocaleString("en-IN")} aspirant${info.counts.students === 1 ? "" : "s"} locked in` : "aspirants locked in rn"}
           </span>
         </div>
 
@@ -232,12 +285,16 @@ function Signup({ start }: { start: Mode }) {
                 </div>
 
                 {step === 1 && (
-                  <form key="s1" noValidate className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); sendOtp(); }}>
+                  <form key="s1" noValidate className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void sendOtp(); }}>
                     <h2 className="font-display text-[50px] leading-[0.95] font-extrabold tracking-[-0.05em]">{isLogin ? "welcome back, legend." : "make it official."}</h2>
-                    <button type="button" onClick={google} className="flex h-[62px] cursor-pointer items-center justify-center gap-3 rounded-full bg-white text-[17px] font-extrabold text-[#07070A]">
+                    <button type="button" onClick={google} disabled={busy} aria-disabled={!auth?.googleEnabled} className={`flex h-[62px] cursor-pointer items-center justify-center gap-3 rounded-full bg-white text-[17px] font-extrabold text-[#07070A] disabled:cursor-wait ${auth && !auth.googleEnabled ? "opacity-50" : ""}`}>
                       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v8M8 12h8" /></svg>
                       Continue with Google
                     </button>
+                    {auth && !auth.phoneEnabled ? (
+                      <p className="rounded-2xl border-[1.5px] border-dashed border-zinc-700 px-4 py-3 text-sm font-bold text-zinc-300">Phone sign-in is coming soon. Use Google for now.</p>
+                    ) : (
+                    <>
                     <div className="flex items-center gap-3 font-serif text-xl text-zinc-400 italic">
                       <span className="h-[1.5px] flex-1 bg-zinc-800" />or use your number<span className="h-[1.5px] flex-1 bg-zinc-800" />
                     </div>
@@ -249,9 +306,14 @@ function Signup({ start }: { start: Mode }) {
                       </div>
                       {error && <span role="alert" className="text-sm font-bold text-pink">{error}</span>}
                     </div>
-                    <button type="submit" className={`${LIME_BTN} shadow-[0_0_0_3px_#111116,0_0_0_5px_#D4FF3F]`}>
-                      send the OTP <ArrowCircle size={48} bg={VOID} icon="right" />
+                    <button type="submit" disabled={busy} className={`${LIME_BTN} shadow-[0_0_0_3px_#111116,0_0_0_5px_#D4FF3F] disabled:cursor-wait disabled:opacity-70`}>
+                      {busy ? "sending…" : "send the OTP"} <ArrowCircle size={48} bg={VOID} icon="right" />
                     </button>
+                    </>
+                    )}
+                    {auth && !auth.phoneEnabled && !auth.googleEnabled && (
+                      <p role="alert" className="text-sm font-bold text-pink">Sign-in isn't switched on yet. Check back soon.</p>
+                    )}
                     <p className="text-[13px] leading-normal text-zinc-400">
                       By continuing you agree to the <Link href="/terms" className="text-white underline">Terms</Link> and <Link href="/privacy" className="text-white underline">Privacy Policy</Link>. No passwords to forget. We never spam. Pinky promise.
                     </p>
@@ -259,7 +321,7 @@ function Signup({ start }: { start: Mode }) {
                 )}
 
                 {step === 2 && (
-                  <form key="s2" className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); verify(); }}>
+                  <form key="s2" className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
                     <h2 className="flex flex-col">
                       <span className="font-display text-[50px] leading-[0.95] font-extrabold tracking-[-0.05em]">check your texts.</span>
                       <span className="font-serif text-[30px] font-normal text-pink italic">6 digits. no pressure.</span>
@@ -277,29 +339,31 @@ function Signup({ start }: { start: Mode }) {
                       {resendIn > 0 ? (
                         <>resend in <span className="font-display font-extrabold text-white tabular-nums">0:{String(resendIn).padStart(2, "0")}</span></>
                       ) : (
-                        <button type="button" onClick={() => { setResendIn(RESEND_SECONDS); toast("texts aren't connected yet. type any 6 digits."); }} className="cursor-pointer font-extrabold text-lime underline">resend the code</button>
+                        <button type="button" disabled={busy} onClick={() => sendOtp(true)} className="cursor-pointer font-extrabold text-lime underline">resend the code</button>
                       )}
                     </span>
-                    <span className="rounded-2xl border-[1.5px] border-dashed border-zinc-700 px-4 py-3 text-sm font-bold text-zinc-300">Preview build: no text is sent. Type any 6 digits.</span>
-                    <button type="submit" className={LIME_BTN}>
-                      {isLogin ? "let me in" : "verify me"} <ArrowCircle size={48} bg={VOID} icon="right" />
+                    {auth?.phoneDev && (
+                      <span className="rounded-2xl border-[1.5px] border-dashed border-zinc-700 px-4 py-3 text-sm font-bold text-zinc-300">Development mode: no text is sent. The code is printed in the server terminal.</span>
+                    )}
+                    <button type="submit" disabled={busy} className={`${LIME_BTN} disabled:cursor-wait disabled:opacity-70`}>
+                      {busy ? "checking…" : isLogin ? "let me in" : "verify me"} <ArrowCircle size={48} bg={VOID} icon="right" />
                     </button>
                   </form>
                 )}
 
                 {step === 3 && (
-                  <form key="s3" className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); finish(); }}>
+                  <form key="s3" className="anim-in flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void finish(); }}>
                     <h2 className="flex flex-wrap items-baseline gap-x-3">
                       <span className="font-display text-[50px] leading-[0.95] font-extrabold tracking-[-0.05em]">vibe</span>
                       <span className="font-serif text-[50px] leading-[0.95] font-normal text-lime italic">check.</span>
                     </h2>
                     <div className="flex items-end gap-3.5">
                       <div aria-hidden="true" className="flex size-16 shrink-0 -rotate-6 items-center justify-center rounded-full border-[3px] border-white font-display text-[28px] font-extrabold text-[#07070A]" style={{ background: avatar }}>
-                        {(name.trim()[0] ?? "Z").toUpperCase()}
+                        {(name.trim()[0] ?? "?").toUpperCase()}
                       </div>
                       <div className="flex flex-1 flex-col gap-2">
                         <label htmlFor="su-name" className={LABEL}>what do we call you?</label>
-                        <input id="su-name" type="text" autoComplete="given-name" placeholder="your first name" value={name} onChange={(e) => setName(e.target.value)} className={FIELD} />
+                        <input id="su-name" type="text" autoComplete="given-name" placeholder="your first name" maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setError(""); }} aria-invalid={!!error && !name.trim()} className={FIELD} />
                       </div>
                     </div>
                     <div role="group" aria-label="Avatar colour" className="flex items-center gap-2">
@@ -325,7 +389,7 @@ function Signup({ start }: { start: Mode }) {
                     <div className="flex flex-col gap-2">
                       <span className={LABEL}>the goal</span>
                       <div className="flex flex-wrap gap-2">
-                        {GOAL_EXAMS.map((e) => (
+                        {goal_exams.map((e) => (
                           <button key={e} type="button" aria-pressed={exam === e} onClick={() => setExam(e)} className={`min-h-11 cursor-pointer rounded-full border-2 px-4 text-sm font-extrabold ${exam === e ? "-rotate-3 border-pink bg-pink text-[#07070A]" : "border-zinc-700 text-white"}`}>
                             {e}
                           </button>
@@ -353,8 +417,9 @@ function Signup({ start }: { start: Mode }) {
                         })}
                       </div>
                     </div>
-                    <button type="submit" className={`${LIME_BTN} h-[68px] shadow-[0_0_0_3px_#111116,0_0_0_5px_#FF8AD1]`}>
-                      enter my study era <ArrowCircle size={48} bg={VOID} />
+                    {error && <span role="alert" className="text-sm font-bold text-pink">{error}</span>}
+                    <button type="submit" disabled={busy} className={`${LIME_BTN} h-[68px] shadow-[0_0_0_3px_#111116,0_0_0_5px_#FF8AD1] disabled:cursor-wait disabled:opacity-70`}>
+                      {busy ? "saving…" : "enter my study era"} <ArrowCircle size={48} bg={VOID} />
                     </button>
                   </form>
                 )}

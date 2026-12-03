@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Accent, FIELD, Icon, LABEL, Lede, MAIN, PILL, Title } from "@/components/admin";
 import { toast } from "@/components/toast";
 import { Check } from "@/components/ui";
-import { IMPORT_CARDS, IMPORT_FILE, QUEUE, SUBJECT_NAMES, UNREAD, type AdminQuestion, type Difficulty, type SubjectName } from "@/data/admin";
-import { importOrigin, plain, upsert, useAdmin } from "@/lib/admin";
+import { SUBJECTS as SUBJECT_NAMES, UNREAD, useDebounced, type Difficulty, type SubjectName } from "@/lib/admin";
+import { api, ApiError, errorText, refreshAll, useApi } from "@/lib/api";
 import { WithQuery } from "@/lib/query";
-import { useHydrated } from "@/lib/store";
+import type { AdminQuestion, ImportCard, ImportDetail, Similar } from "@/lib/types";
 
 const L = ["A", "B", "C", "D"];
 const AREA = "w-full resize-y rounded-[14px] border-[2.5px] border-ink bg-white px-3.5 py-3 text-base leading-normal font-semibold tracking-normal text-ink focus:outline-3 focus:outline-offset-2 focus:outline-electric";
@@ -33,150 +33,169 @@ const BLANK: Draft = {
 };
 
 const fourOpts = (opts: string[]) => L.map((_, i) => (opts[i] === UNREAD ? "" : (opts[i] ?? "")));
+const asSubject = (s: string): SubjectName => ((SUBJECT_NAMES as readonly string[]).includes(s) ? (s as SubjectName) : "J&K GK");
 
 const draftOf = (q: AdminQuestion): Draft => ({
-  q: q.q, opts: fourOpts(q.opts), correct: q.correct, why: q.why, subject: q.subject, topic: q.topic, difficulty: q.difficulty,
+  q: q.q, opts: fourOpts(q.opts), correct: q.correct, why: q.why, subject: asSubject(q.subject), topic: q.topic, difficulty: q.difficulty,
   from: q.source === "pyq" || (q.source === "pdf" && q.year) ? "pyq" : q.copied ? "other" : "mine",
-  exam: q.exam ?? "", year: q.year ?? "", live: q.status === "live", aiSource: q.aiSource,
+  exam: q.exam ?? "", year: q.year ?? "", live: q.status === "live" || q.status === "held" || q.status === "review", aiSource: q.aiSource,
 });
 
-/* ── Duplicate check ──────────────────────────────────────────────── */
+const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9& ]+/g, " ").replace(/\s+/g, " ").trim();
 
-const SMALL = new Set("a an the of in on to is was by for and which who what how did does with".split(" "));
-const words = (s: string) => new Set(plain(s).split(" ").filter((w) => w && !SMALL.has(w)));
-
-/** The bank question that shares the most words with this one, if enough to be worth a look. */
-function closest(text: string, list: AdminQuestion[]) {
-  // The same wording counts however short it is; the word-overlap guess needs a few words to go on.
-  const twin = plain(text) && list.find((q) => plain(q.q) === plain(text));
-  if (twin) return { q: twin, exact: true };
-  const mine = words(text);
-  if (mine.size < 3) return null;
-  let best: { q: AdminQuestion; score: number } | null = null;
-  for (const q of list) {
-    const theirs = words(q.q);
-    const shared = [...mine].filter((w) => theirs.has(w)).length;
-    const score = shared / (mine.size + theirs.size - shared);
-    if (score >= 0.3 && (!best || score > best.score)) best = { q, score };
-  }
-  return best && { q: best.q, exact: false };
+/** Asks the server for the closest question already in the bank, as the admin types. */
+function useSimilar(text: string, exclude?: string) {
+  const t = useDebounced(text.trim(), 400);
+  const [found, setFound] = useState<Similar>(null);
+  useEffect(() => {
+    if (t.length < 8) {
+      setFound(null);
+      return;
+    }
+    const ctl = new AbortController();
+    api<{ similar: Similar }>("/api/admin/questions/similar", { body: { text: t, exclude }, signal: ctl.signal })
+      .then((r) => setFound(r.similar))
+      .catch(() => undefined);
+    return () => ctl.abort();
+  }, [t, exclude]);
+  return found;
 }
 
 /* ── Page ─────────────────────────────────────────────────────────── */
 
 export default function QuestionView() {
-  return <WithQuery>{(query) => <Loader id={query.get("id")} held={query.get("held")} card={query.get("import")} />}</WithQuery>;
+  return (
+    <WithQuery>
+      {(query) => <Loader id={query.get("id")} fixing={query.get("fixing") === "1"} importId={query.get("import")} n={query.get("n")} />}
+    </WithQuery>
+  );
 }
 
-/** Works out what the link asked to edit, once saved changes can be read. */
-function Loader({ id, held, card }: { id: string | null; held: string | null; card: string | null }) {
-  const ready = useHydrated();
-  const { questions } = useAdmin();
-  if (!ready) return <main className={MAIN} aria-busy="true" />;
-  return <Editor key={`${id}|${held}|${card}`} id={id} held={held} card={card} questions={questions} />;
+type Target = { saved?: AdminQuestion; card?: ImportCard; imp?: ImportDetail; fixing: boolean };
+
+/** Loads what the link asked to edit: a bank question, or a card from a PDF import. */
+function Loader({ id, fixing, importId, n }: { id: string | null; fixing: boolean; importId: string | null; n: string | null }) {
+  const q = useApi<AdminQuestion>(id ? `/api/admin/questions/${encodeURIComponent(id)}` : null);
+  const imp = useApi<ImportDetail>(importId ? `/api/admin/imports/${encodeURIComponent(importId)}` : null);
+  if (id && q.error) return <Missing what={`question #${id}`} />;
+  if (importId && imp.error) return <Missing what="that import" />;
+  if ((id && !q.data) || (importId && !imp.data)) return <main className={MAIN} aria-busy="true" />;
+  const card = imp.data?.cards.find((c) => String(c.n) === n);
+  if (importId && !card) return <Missing what={`question ${n} in that import`} />;
+  const target: Target = { saved: q.data, card, imp: imp.data, fixing };
+  return <Editor key={`${id}|${importId}|${n}`} target={target} />;
 }
 
-function Editor({ id, held, card, questions }: { id: string | null; held: string | null; card: string | null; questions: AdminQuestion[] }) {
+function Missing({ what }: { what: string }) {
+  return (
+    <main className={`${MAIN} gap-4`}>
+      <Title>gone<Accent>.</Accent></Title>
+      <Lede>There&apos;s no {what}. It may have been deleted.</Lede>
+      <Link href="/admin/questions" className={`${PILL} self-start bg-lime`}>Back to the bank</Link>
+    </main>
+  );
+}
+
+function Editor({ target }: { target: Target }) {
   const router = useRouter();
-  const { setQuestions, closeItem, decide, addLog } = useAdmin();
   const firstField = useRef<HTMLTextAreaElement>(null);
-
-  // What is being edited is fixed when the form opens, so saving doesn't change it underneath us.
-  const [target] = useState(() => {
-    const heldItem = QUEUE.find((i) => i.id === held && i.draft);
-    const importCard = IMPORT_CARDS.find((c) => String(c.n) === card);
-    const saved = questions.find((q) =>
-      id ? q.id === id : heldItem?.bankId ? q.id === heldItem.bankId : heldItem ? q.origin === heldItem.id : importCard ? q.origin === importOrigin(importCard.n) : false,
-    );
-    return { heldItem, importCard, saved, missing: !!id && !saved };
-  });
-  const { heldItem, importCard, saved } = target;
+  const { saved, card, imp, fixing } = target;
+  const held = saved?.status === "held";
+  const [busy, setBusy] = useState(false);
 
   const [form, setForm] = useState<Draft>(() => {
-    if (saved) return { ...draftOf(saved), ...(heldItem ? { live: true } : {}) };
-    if (heldItem?.draft) return { ...BLANK, q: heldItem.q, opts: fourOpts(heldItem.opts), ...heldItem.draft, from: "mine" };
-    if (importCard) return { ...BLANK, q: importCard.q, opts: fourOpts(importCard.opts), correct: importCard.correct, subject: importCard.subject, topic: importCard.topic, exam: IMPORT_FILE.exam, year: IMPORT_FILE.year };
+    if (saved) return draftOf(saved);
+    if (card && imp) return { ...BLANK, q: card.q, opts: fourOpts(card.opts), correct: card.correct, why: card.why, subject: asSubject(card.subject), topic: card.topic, exam: imp.exam, year: imp.year };
     return BLANK;
   });
   const edit = (change: Partial<Draft>) => setForm((f) => ({ ...f, ...change }));
 
-  const similar = closest(form.q, questions.filter((q) => q.id !== saved?.id));
+  const similar = useSimilar(form.q, saved?.id);
+  const filled = form.opts.filter((o) => o.trim());
   const checks: [boolean, string][] = [
-    [!!form.q.trim() && form.opts.every((o) => o.trim()), "Question and 4 options filled"],
-    [form.correct !== null, "One right answer marked"],
+    [!!form.q.trim() && (filled.length === 4 || (!!card && filled.length >= 3)), card ? "Question and its options filled" : "Question and 4 options filled"],
+    [form.correct !== null && !!form.opts[form.correct]?.trim(), "One right answer marked"],
     [!!form.why.trim(), "Explanation written"],
     [!!form.topic.trim(), "Subject and topic set"],
   ];
-  const back = importCard ? "/admin/import" : heldItem ? "/admin/review?tab=held" : "/admin/questions";
-  const backLabel = importCard ? "Back to the import" : heldItem ? "Back to review" : "Back to the bank";
-  const editing = !!(saved || heldItem || importCard);
+  const back = card && imp ? `/admin/import?id=${imp.id}` : held || fixing ? `/admin/review${held ? "?tab=held" : ""}` : "/admin/questions";
+  const backLabel = card ? "Back to the import" : held || fixing ? "Back to review" : "Back to the bank";
+  const editing = !!(saved || card);
 
-  function save(asDraft: boolean) {
-    if (!form.q.trim()) return toast("write the question first.");
+  /** Returns true when saved. */
+  async function save(asDraft: boolean) {
+    if (!form.q.trim()) {
+      toast("write the question first.");
+      return false;
+    }
     if (!asDraft) {
       const missing = checks.find(([ok]) => !ok);
-      if (missing) return toast(`not ready yet: ${missing[1].toLowerCase()}.`);
-      const options = form.opts.map(plain);
-      if (new Set(options).size < options.length) return toast("two options say the same thing.");
+      if (missing) {
+        toast(`not ready yet: ${missing[1].toLowerCase()}.`);
+        return false;
+      }
+    }
+    // Blank options are dropped (a scanned question may have three); the marked answer moves with them.
+    const kept = form.opts.map((o, i) => [o.trim(), i] as const).filter(([o]) => o);
+    const opts = kept.map(([o]) => o);
+    const correct = Math.max(0, kept.findIndex(([, i]) => i === form.correct));
+    if (new Set(opts.map(plain)).size < opts.length) {
+      toast("two options say the same thing.");
+      return false;
     }
     if (similar?.exact) {
-      toast(`#${similar.q.id} already asks exactly this.`, { label: "Open it", href: `/admin/questions/new?id=${similar.q.id}` });
+      toast(`#${similar.id} already asks exactly this.`, { label: "Open it", href: `/admin/questions/new?id=${similar.id}` });
       return false;
     }
     const status = asDraft || !form.live ? "draft" : "live";
-    const question: Omit<AdminQuestion, "id"> & { id?: string } = {
-      id: saved?.id,
-      q: form.q.trim(),
-      opts: form.opts.map((o) => o.trim()),
-      correct: form.correct ?? 0,
-      why: form.why.trim(),
-      subject: form.subject,
-      topic: form.topic.trim() || "Unsorted",
-      difficulty: form.difficulty,
-      source: saved?.source ?? (importCard ? "pdf" : heldItem ? "ai" : form.from === "pyq" ? "pyq" : "typed"),
-      exam: form.from === "pyq" ? form.exam.trim() || undefined : undefined,
-      year: form.from === "pyq" ? form.year.trim() || undefined : undefined,
-      copied: form.from === "other",
-      aiSource: form.aiSource,
-      status,
-      used: saved?.used ?? 0,
-      right: saved?.right ?? null,
-      origin: saved?.origin ?? (importCard ? importOrigin(importCard.n) : heldItem?.id),
-    };
-    // The import list records its own verdict first; the edited wording then replaces the scanned one.
-    if (importCard && status === "live") decide(importCard, "ok");
-    setQuestions((list) => upsert(list, question));
-    if (status === "live") {
-      if (heldItem) closeItem(heldItem.id);
-      const report = saved && QUEUE.find((i) => i.kind === "reports" && i.bankId === saved.id);
-      if (report) closeItem(report.id);
+    setBusy(true);
+    try {
+      if (card && imp) {
+        await api(`/api/admin/imports/${imp.id}/cards/${card.n}`, {
+          method: "PUT",
+          body: { decision: status === "live" ? "ok" : null, q: form.q.trim(), opts, correct, why: form.why.trim(), subject: form.subject, topic: form.topic.trim() },
+        });
+        void refreshAll(`/api/admin/imports/${imp.id}`);
+      } else {
+        const body = {
+          q: form.q.trim(), opts, correct, why: form.why.trim(), subject: form.subject, topic: form.topic.trim() || "Unsorted",
+          difficulty: form.difficulty,
+          source: saved?.source ?? (form.from === "pyq" ? "pyq" : "typed"),
+          exam: form.from === "pyq" ? form.exam.trim() || null : null,
+          year: form.from === "pyq" ? form.year.trim() || null : null,
+          copied: form.from === "other", aiSource: form.aiSource, status,
+        };
+        if (saved) {
+          await api(`/api/admin/questions/${saved.id}`, { method: "PUT", body });
+          // Saving a reported question from the review queue counts as fixing it.
+          if (fixing && status === "live") await api(`/api/admin/review/${saved.id}`, { body: { action: "fixed" } });
+        } else {
+          await api("/api/admin/questions", { body });
+        }
+      }
+      void refreshAll("/api/admin/");
+      return true;
+    } catch (e) {
+      const dup = e instanceof ApiError && e.code?.startsWith("duplicate:") ? e.code.slice(10) : null;
+      toast(errorText(e), dup ? { label: "Open it", href: `/admin/questions/new?id=${dup}` } : undefined);
+      return false;
+    } finally {
+      setBusy(false);
     }
-    addLog(`You ${status === "draft" ? "saved a draft" : editing ? "updated a question" : "added a question"} on ${form.subject}${form.topic.trim() ? `: ${form.topic.trim()}` : ""}.`, status === "draft" ? "#E4E4E7" : "#D4FF3F");
-    return true;
   }
 
-  function saveAndLeave(asDraft: boolean) {
-    if (!save(asDraft)) return;
-    toast(asDraft ? "saved as a draft. students can't see it." : form.live ? "in the bank." : "saved. it stays hidden from mocks.");
+  async function saveAndLeave(asDraft: boolean) {
+    if (!(await save(asDraft))) return;
+    toast(asDraft ? "saved as a draft. students can't see it." : form.live ? (held ? "approved into the bank." : "in the bank.") : "saved. it stays hidden from mocks.");
     router.push(back);
   }
 
-  function saveAndMore() {
-    if (!save(false)) return;
+  async function saveAndMore() {
+    if (!(await save(false))) return;
     toast("added. next one.");
     // Keep where it lives, clear what it says.
     edit({ q: "", opts: ["", "", "", ""], correct: null, why: "" });
     firstField.current?.focus();
-  }
-
-  if (target.missing) {
-    return (
-      <main className={`${MAIN} gap-4`}>
-        <Title>gone<Accent>.</Accent></Title>
-        <Lede>There&apos;s no question #{id} in the bank. It may have been deleted.</Lede>
-        <Link href="/admin/questions" className={`${PILL} self-start bg-lime`}>Back to the bank</Link>
-      </main>
-    );
   }
 
   return (
@@ -184,11 +203,11 @@ function Editor({ id, held, card, questions }: { id: string | null; held: string
       <header className="flex flex-col gap-2.5">
         <Link href={back} className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-extrabold"><Icon name="left" size={16} stroke={2.6} />{backLabel}</Link>
         <Title>{editing ? "fix a " : "drop a "}<Accent>question</Accent></Title>
-        <Lede>{saved ? `Editing #${saved.id}. ` : heldItem ? `Editing held question ${heldItem.id}. ` : importCard ? `Editing Q${importCard.n} from ${IMPORT_FILE.name}. ` : "One question at a time. "}The preview on the right is exactly what a student will see.</Lede>
+        <Lede>{held && saved ? `Checking held AI question #${saved.id}. ` : saved ? `Editing #${saved.id}. ` : card && imp ? `Editing Q${card.n} from ${imp.name}. ` : "One question at a time. "}The preview on the right is exactly what a student will see.</Lede>
       </header>
 
       <div className="flex flex-wrap items-start gap-7">
-        <form aria-label={editing ? "Edit question" : "New question"} noValidate onSubmit={(e) => { e.preventDefault(); saveAndLeave(false); }} className="flex min-w-0 flex-[3_1_480px] flex-col gap-[18px]">
+        <form aria-label={editing ? "Edit question" : "New question"} noValidate onSubmit={(e) => { e.preventDefault(); void saveAndLeave(false); }} className="flex min-w-0 flex-[3_1_480px] flex-col gap-[18px]">
           <section className={PANEL}>
             <h2 className={PANEL_TITLE}>1 · the question</h2>
             <label className={LABEL}>
@@ -285,10 +304,10 @@ function Editor({ id, held, card, questions }: { id: string | null; held: string
           </section>
 
           <div className="flex flex-wrap justify-end gap-2.5">
-            <button type="button" onClick={() => saveAndLeave(true)} className={`${PILL} min-h-[52px]`}>Save as draft</button>
-            {!editing && <button type="button" onClick={saveAndMore} className={`${PILL} min-h-[52px] bg-white`}>Save &amp; add another</button>}
-            <button type="submit" className={`${PILL} min-h-[52px] bg-lime shadow-[4px_4px_0_#0B0B0F]`}>
-              {heldItem ? "Approve into the bank" : saved ? "Save changes" : "Add to the bank"}
+            {!card && <button type="button" disabled={busy} onClick={() => saveAndLeave(true)} className={`${PILL} min-h-[52px]`}>Save as draft</button>}
+            {!editing && <button type="button" disabled={busy} onClick={saveAndMore} className={`${PILL} min-h-[52px] bg-white`}>Save &amp; add another</button>}
+            <button type="submit" disabled={busy} className={`${PILL} min-h-[52px] bg-lime shadow-[4px_4px_0_#0B0B0F]`}>
+              {held ? "Approve into the bank" : card ? "Approve into the bank" : fixing ? "Save the fix" : saved ? "Save changes" : "Add to the bank"}
             </button>
           </div>
         </form>
@@ -309,7 +328,7 @@ function Editor({ id, held, card, questions }: { id: string | null; held: string
                 {L.map((letter, i) => (
                   <span key={letter} className={`flex min-h-11 items-center gap-2.5 rounded-[14px] border-2 border-ink px-3 py-2 text-[15px] font-bold break-all ${form.correct === i ? "bg-lime" : "bg-white"}`}>
                     <span className="font-display font-extrabold">{letter}</span>
-                    {form.opts[i].trim() || <span className="text-zinc-500">option {letter}</span>}
+                    {form.opts[i].trim() || <span className="text-zinc-500">{card ? "(left out)" : `option ${letter}`}</span>}
                   </span>
                 ))}
               </div>
@@ -323,9 +342,9 @@ function Editor({ id, held, card, questions }: { id: string | null; held: string
                 <span aria-hidden="true" className="size-3 rounded-full border-2 border-ink" style={{ background: similar.exact ? "#FF6A2B" : "#FFB443" }} />
                 {similar.exact ? "THIS IS ALREADY IN THE BANK" : "SIMILAR QUESTION IN THE BANK"}
               </span>
-              <p className="text-[15px] leading-[1.4] font-bold">#{similar.q.id} · “{similar.q.q}”</p>
+              <p className="text-[15px] leading-[1.4] font-bold">#{similar.id} · “{similar.q}”</p>
               <p className="text-sm leading-[1.45] font-semibold text-zinc-700">{similar.exact ? "A true duplicate is blocked. Edit that one instead." : "The wording overlaps. If it asks a different fact, keeping both is fine."}</p>
-              <Link href={`/admin/questions/new?id=${similar.q.id}`} className="inline-flex min-h-11 items-center self-start text-sm font-extrabold underline underline-offset-[3px]">Open #{similar.q.id}</Link>
+              <Link href={`/admin/questions/new?id=${similar.id}`} className="inline-flex min-h-11 items-center self-start text-sm font-extrabold underline underline-offset-[3px]">Open #{similar.id}</Link>
             </div>
           )}
 

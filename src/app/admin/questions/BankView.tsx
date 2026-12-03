@@ -5,27 +5,22 @@ import { useState } from "react";
 import { Accent, chip, FIELD, Icon, Kicker, LABEL, Lede, MAIN, PILL, Title } from "@/components/admin";
 import { toast } from "@/components/toast";
 import { Check } from "@/components/ui";
-import { answerText, SUBJECT_NAMES, topicPath, type AdminQuestion, type Source, type Status, type SubjectName } from "@/data/admin";
-import { useAdmin } from "@/lib/admin";
+import { answerText, SUBJECTS as SUBJECT_NAMES, topicPath, useDebounced, type Source, type Status, type SubjectName } from "@/lib/admin";
+import { api, errorText, refreshAll, useApi } from "@/lib/api";
+import type { QuestionPage } from "@/lib/types";
 
 const PER_PAGE = 8;
 
 const SOURCES: [Source | "all", string][] = [["all", "all"], ["pyq", "JKSSB PYQ"], ["pdf", "PDF upload"], ["typed", "typed in"], ["ai", "AI-made"]];
 const STATUSES: ["all" | "live" | "draft" | "review", string][] = [["all", "all"], ["live", "live"], ["draft", "draft"], ["review", "needs review"]];
 const SOURCE_TAG: Record<Source, [string, string]> = { pyq: ["PYQ", "#D4FF3F"], pdf: ["PDF upload", "#B9A6FF"], typed: ["typed in", "#FFFFFF"], ai: ["AI-made", "#FF8AD1"] };
-const STATUS_TAG: Record<Status, [string, string]> = { live: ["live", "#D4FF3F"], draft: ["draft", "#E4E4E7"], review: ["reported", "#FF6A2B"], held: ["held by AI check", "#FF6A2B"] };
+const STATUS_TAG: Record<Status, [string, string]> = { live: ["live", "#D4FF3F"], draft: ["draft", "#E4E4E7"], review: ["reported", "#FF6A2B"], held: ["held by AI check", "#FF6A2B"], removed: ["removed", "#E4E4E7"] };
 
 const BAR_BTN = "min-h-11 cursor-pointer rounded-full border-2 px-4 text-sm font-extrabold";
 const PAGE_BTN = "flex size-12 cursor-pointer items-center justify-center rounded-full border-[2.5px] border-ink disabled:cursor-default disabled:opacity-40";
 const TH = "px-2.5 py-3.5";
 
-const matches = (q: AdminQuestion, words: string) => {
-  const needle = words.trim().toLowerCase().replace(/^#/, "");
-  return !needle || [q.id, q.q, answerText(q), q.topic].some((s) => s.toLowerCase().includes(needle));
-};
-
 export default function BankView() {
-  const { questions, setQuestions, bankTotal, addLog } = useAdmin();
   const [search, setSearch] = useState("");
   const [subject, setSubject] = useState<"all" | SubjectName>("all");
   const [difficulty, setDifficulty] = useState("all");
@@ -38,21 +33,19 @@ export default function BankView() {
   const [newSubject, setNewSubject] = useState<SubjectName>("J&K GK");
   const [newTopic, setNewTopic] = useState("");
 
-  const found = questions.filter(
-    (q) =>
-      matches(q, search) &&
-      (subject === "all" || q.subject === subject) &&
-      (difficulty === "all" || q.difficulty === difficulty) &&
-      (source === "all" || q.source === source) &&
-      (status === "all" || (status === "review" ? q.status === "review" || q.status === "held" : q.status === status)),
-  );
-  const pages = Math.max(1, Math.ceil(found.length / PER_PAGE));
+  const [busy, setBusy] = useState(false);
+  const q = useDebounced(search.trim());
+  const params = new URLSearchParams({ q, subject, difficulty, source, status, page: String(page), per: String(PER_PAGE) });
+  const { data, mutate } = useApi<QuestionPage>(`/api/admin/questions?${params}`, { keepPreviousData: true });
+  const rows = data?.rows ?? [];
+  const bankTotal = data?.bankTotal ?? 0;
+  const total = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const at = Math.min(page, pages - 1);
-  const rows = found.slice(at * PER_PAGE, (at + 1) * PER_PAGE);
-  const selected = picked.filter((id) => questions.some((q) => q.id === id));
+  const selected = picked;
   const n = selected.length;
   const counted = `${n} ${n === 1 ? "question" : "questions"}`;
-  const filtered = found.length !== questions.length;
+  const filtered = total !== bankTotal;
 
   /** Changing a filter goes back to the first page and drops the selection. */
   function filter<T>(set: (v: T) => void) {
@@ -64,32 +57,35 @@ export default function BankView() {
     };
   }
 
-  function done(message: string) {
-    toast(message);
-    setPicked([]);
-    setAsking(null);
+  async function run(work: () => Promise<unknown>, message: string) {
+    setBusy(true);
+    try {
+      await work();
+      toast(message);
+      setPicked([]);
+      setAsking(null);
+      await mutate();
+      void refreshAll("/api/admin/overview");
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  function hide() {
-    setQuestions((list) => list.map((q) => (selected.includes(q.id) ? { ...q, status: "draft" } : q)));
-    addLog(`You hid ${counted} from mocks.`, "#E4E4E7");
-    done(`${counted} hidden from mocks.`);
-  }
+  const hide = () => run(() => api("/api/admin/questions", { method: "PATCH", body: { ids: selected, status: "draft" } }), `${counted} hidden from mocks.`);
 
-  function remove() {
-    setQuestions((list) => list.filter((q) => !selected.includes(q.id)));
-    addLog(`You deleted ${counted} from the bank.`, "#FF6A2B");
-    done(`${counted} deleted.`);
-  }
+  // Questions students have answered are only hidden, so their scores stay right.
+  const remove = () => run(() => api(`/api/admin/questions?ids=${encodeURIComponent(selected.join(","))}`, { method: "DELETE" }), `${counted} deleted.`);
 
   function moveTopic(e: React.FormEvent) {
     e.preventDefault();
     const topic = newTopic.trim();
     if (!topic) return toast("type a topic name first.");
-    setQuestions((list) => list.map((q) => (selected.includes(q.id) ? { ...q, subject: newSubject, topic } : q)));
-    addLog(`You moved ${counted} to ${newSubject} › ${topic}.`, "#B9A6FF");
-    setNewTopic("");
-    done(`${counted} moved to ${newSubject} › ${topic}.`);
+    void run(async () => {
+      await api("/api/admin/questions", { method: "PATCH", body: { ids: selected, subject: newSubject, topic } });
+      setNewTopic("");
+    }, `${counted} moved to ${newSubject} › ${topic}.`);
   }
 
   return (
@@ -153,7 +149,7 @@ export default function BankView() {
           {n === 0 && (
             <>
               <span className="text-[15px] font-bold" aria-live="polite">
-                Showing {rows.length} of {(filtered ? found.length : bankTotal).toLocaleString("en-IN")} · tick questions to change many at once
+                Showing {rows.length} of {(filtered ? total : bankTotal).toLocaleString("en-IN")} · tick questions to change many at once
               </span>
               <span className="text-sm font-bold text-zinc-700">Sorted by: newest first</span>
             </>
@@ -163,7 +159,7 @@ export default function BankView() {
               <span className="text-[15px] font-extrabold" aria-live="polite">{counted} selected</span>
               <span className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => setAsking("topic")} className={`${BAR_BTN} border-white`}>Change topic</button>
-                <button type="button" onClick={hide} className={`${BAR_BTN} border-white`}>Hide from mocks</button>
+                <button type="button" onClick={hide} disabled={busy} className={`${BAR_BTN} border-white`}>Hide from mocks</button>
                 <button type="button" onClick={() => setAsking("delete")} className={`${BAR_BTN} border-orange bg-orange text-ink`}>Delete</button>
                 <button type="button" onClick={() => setPicked([])} className="min-h-11 cursor-pointer px-3 text-sm font-bold text-zinc-300 underline">Clear</button>
               </span>
@@ -173,7 +169,7 @@ export default function BankView() {
             <>
               <span className="text-[15px] font-extrabold">Delete {counted} for good?</span>
               <span className="flex flex-wrap gap-2">
-                <button type="button" onClick={remove} className={`${BAR_BTN} border-orange bg-orange text-ink`}>Yes, delete</button>
+                <button type="button" onClick={remove} disabled={busy} className={`${BAR_BTN} border-orange bg-orange text-ink`}>Yes, delete</button>
                 <button type="button" onClick={() => setAsking(null)} className={`${BAR_BTN} border-white`}>Keep them</button>
               </span>
             </>
@@ -185,7 +181,7 @@ export default function BankView() {
                 {SUBJECT_NAMES.map((s) => <option key={s}>{s}</option>)}
               </select>
               <input aria-label="New topic" value={newTopic} onChange={(e) => setNewTopic(e.target.value)} placeholder="topic, e.g. Dogra rule" autoFocus className={`${FIELD} flex-[1_1_180px]`} />
-              <button type="submit" className={`${BAR_BTN} border-lime bg-lime text-ink`}>Move</button>
+              <button type="submit" disabled={busy} className={`${BAR_BTN} border-lime bg-lime text-ink`}>Move</button>
               <button type="button" onClick={() => setAsking(null)} className={`${BAR_BTN} border-white`}>Cancel</button>
             </form>
           )}
@@ -252,11 +248,12 @@ export default function BankView() {
               })}
             </tbody>
           </table>
-          {rows.length === 0 && <p className="p-6 text-center font-serif text-[26px] italic">nothing matches. try fewer filters.</p>}
+          {data && rows.length === 0 && <p className="p-6 text-center font-serif text-[26px] italic">nothing matches. try fewer filters.</p>}
+          {!data && <p className="p-6 text-center font-serif text-[26px] italic" aria-busy="true">loading the vault…</p>}
         </div>
 
         <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm font-bold text-zinc-700">Page {at + 1} of {pages} · this preview holds {questions.length} sample questions</span>
+          <span className="text-sm font-bold text-zinc-700">Page {at + 1} of {pages}</span>
           <span className="flex gap-2">
             <button type="button" aria-label="Previous page" disabled={at === 0} onClick={() => setPage(at - 1)} className={`${PAGE_BTN} bg-white`}><Icon name="left" stroke={2.6} /></button>
             <button type="button" aria-label="Next page" disabled={at === pages - 1} onClick={() => setPage(at + 1)} className={`${PAGE_BTN} bg-lime`}><Icon name="right" stroke={2.6} /></button>

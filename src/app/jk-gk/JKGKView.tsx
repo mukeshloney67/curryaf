@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Breadcrumb, SiteFooter, SiteNav } from "@/components/site";
-import TopicNotes, { useNextNote } from "@/components/TopicNotes";
+import TopicNotes, { useLearnedShare, useNextNote } from "@/components/TopicNotes";
 import { ArrowCircle, Chinu, Grain, Marquee } from "@/components/ui";
 import { JK_TOPICS } from "@/data/sample";
 import { practiceHref, setQuery, WithQuery } from "@/lib/query";
@@ -17,6 +17,7 @@ export default function JKGKView() {
 function JKGK({ topic }: { topic: string | null }) {
   const sel = JK_TOPICS.find((t) => t.id === topic) ?? JK_TOPICS.find((t) => t.id === "geo")!;
   const notesHref = useNextNote("jk", sel);
+  const learnedShare = useLearnedShare("jk");
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -76,6 +77,7 @@ function JKGK({ topic }: { topic: string | null }) {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-[18px]">
           {JK_TOPICS.map((t, i) => {
             const on = sel.id === t.id;
+            const pct = learnedShare(t);
             return (
               <button
                 key={t.id}
@@ -87,13 +89,15 @@ function JKGK({ topic }: { topic: string | null }) {
               >
                 <span className="flex w-full items-start justify-between">
                   <span className="outline-num font-display text-[46px] leading-[0.85] font-extrabold tracking-[-0.06em]">{String(i + 1).padStart(2, "0")}</span>
-                  <span className="rounded-full bg-ink px-2.5 py-1 text-xs font-extrabold text-white">{t.pct}%</span>
+                  {pct !== null && <span className="rounded-full bg-ink px-2.5 py-1 text-xs font-extrabold text-white"><span className="sr-only">notes learned: </span>{pct}%</span>}
                 </span>
                 <span className="mt-auto text-left font-display text-[26px] leading-[1.02] font-extrabold tracking-[-0.03em]">{t.name}</span>
                 <span className="text-left text-sm font-semibold">{t.short}</span>
-                <span className="block h-3 w-full overflow-hidden rounded-full border-2 border-ink bg-white">
-                  <span className="block h-full bg-ink" style={{ width: `${t.pct}%` }} />
-                </span>
+                {pct !== null && (
+                  <span className="block h-3 w-full overflow-hidden rounded-full border-2 border-ink bg-white" aria-hidden="true">
+                    <span className="block h-full bg-ink" style={{ width: `${pct}%` }} />
+                  </span>
+                )}
               </button>
             );
           })}

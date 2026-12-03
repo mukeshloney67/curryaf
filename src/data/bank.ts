@@ -4,7 +4,7 @@
  * Replaced by the content database later.
  */
 import { DAILY_QUIZ, SAVED_QUESTIONS, STATIC_QUIZ, type Question, type SavedQ } from "./sample";
-import { GROUPS, scoreGroup, type Key, type MockQuestion } from "./weakspot";
+import { GROUPS, scoreGroup, type Key, type MockQuestion } from "./weakspot-bank";
 
 const COLORS = ["#FF6A2B", "#2F5BFF", "#FF8AD1", "#B9A6FF", "#7CF0FF", "#FFB443"];
 const KEYS: Key[] = ["a", "b", "c", "d"];

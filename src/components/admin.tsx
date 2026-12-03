@@ -14,6 +14,9 @@ const PATHS = {
   right: "M9 6l6 6-6 6",
   arrow: "M5 12h14M13 6l6 6-6 6",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+  news: "M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5",
+  timer: "M12 8v5l3 2M9 3h6M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16z",
+  mail: "M3 6h18v12H3zM3 6l9 7 9-7",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -1,17 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { Accent, CARD, chip, H2, Kicker, Lede, MAIN, PILL, Title } from "@/components/admin";
+import { Accent, CARD, chip, FIELD, H2, Kicker, Lede, MAIN, PILL, Title } from "@/components/admin";
 import { toast } from "@/components/toast";
-import { SPEND, type AISettings, type Model } from "@/data/admin";
-import { useAdmin } from "@/lib/admin";
+import { api, errorText, refreshAll, useApi } from "@/lib/api";
+import type { AIPanel } from "@/lib/types";
+
+type AISettings = AIPanel["settings"];
+type Model = AISettings["model"];
+type Compared = { topic: string; thin: boolean; results: { tier: Model; questions: { text: string; options: string[]; correct: number; why: string }[]; error: string | null }[] };
 
 const H2_BIG = "font-display text-[30px] font-extrabold tracking-[-0.04em]";
 const MIXES: [number, string][] = [[100, "bank only"], [70, "70 bank / 30 AI"], [50, "50 / 50"], [30, "30 bank / 70 AI"]];
-const MODELS: [Model, string, string, string][] = [
-  ["opus", "Claude Opus 5.5", "Best questions and trickiest distractors. Start here.", "₹17"],
-  ["sonnet", "Claude Sonnet 5.5", "Fast and solid. Worth testing for easy and medium mocks.", "₹9"],
-  ["haiku", "Claude Haiku 5.5", "Cheapest by far. Check quality closely before using it.", "₹0.50"],
+const MODELS: [Model, string, string][] = [
+  ["opus", "Claude Opus 5.5", "Best questions and trickiest distractors. Start here."],
+  ["sonnet", "Claude Sonnet 5.5", "Fast and solid. Worth testing for easy and medium mocks."],
+  ["haiku", "Claude Haiku 5.5", "Cheapest by far. Check quality closely before using it."],
 ];
 const LIMITS: { key: "free" | "pro" | "maxQs"; label: string; hint: string; step: number; min: number; max: number }[] = [
   { key: "free", label: "AI mocks a day, free students", hint: "Bank-only mocks stay unlimited.", step: 1, min: 0, max: 10 },
@@ -27,26 +31,63 @@ const GUARDS: { key: "checker" | "hold" | "dupes" | "pauseAtCap" | null; label: 
 ];
 
 const STEP_BTN = "size-11 cursor-pointer rounded-full border-[2.5px] border-ink text-xl font-extrabold disabled:cursor-default disabled:opacity-40";
-const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
-const peak = Math.max(...SPEND.days);
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: n < 10 ? 2 : 0 })}`;
+const dayName = (d: string) => new Date(`${d}T12:00:00+05:30`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 export default function AIView() {
-  const { ai, setAI, addLog } = useAdmin();
+  const { data, mutate } = useApi<AIPanel>("/api/admin/ai");
+  if (!data) return <main className={MAIN} aria-busy="true" />;
+  return <Panel data={data} saved={(next) => mutate(next, { revalidate: false })} />;
+}
+
+function Panel({ data, saved }: { data: AIPanel; saved: (next: AIPanel) => unknown }) {
+  const ai = data.settings;
+  const spend = data.spend;
   // Changes not saved yet. The page shows saved settings with these on top.
   const [draft, setDraft] = useState<Partial<AISettings>>({});
+  const [saving, setSaving] = useState(false);
+  const [capText, setCapText] = useState<string | null>(null);
+  const [topic, setTopic] = useState("");
+  const [comparing, setComparing] = useState(false);
+  const [compared, setCompared] = useState<Compared | null>(null);
   const form = { ...ai, ...draft };
   const edit = (change: Partial<AISettings>) => setDraft((d) => ({ ...d, ...change }));
   const dirty = Object.entries(draft).some(([k, v]) => ai[k as keyof AISettings] !== v);
 
   const bank = form.mix;
   const fresh = 100 - bank;
-  const used = Math.round((SPEND.used / SPEND.cap) * 100);
+  const used = spend.cap ? Math.min(100, Math.round((spend.used / spend.cap) * 100)) : 100;
+  const values = spend.days.map((d) => d.rupees);
+  const peak = Math.max(1, ...values);
+  const peakDay = spend.days.find((d) => d.rupees === peak && peak > 1);
 
-  function save() {
-    setAI(form);
-    setDraft({});
-    addLog("You changed the AI settings.", "#B9A6FF");
-    toast("settings saved.");
+  async function save() {
+    setSaving(true);
+    try {
+      const next = await api<AIPanel>("/api/admin/ai", { method: "PUT", body: form });
+      await saved(next);
+      setDraft({});
+      setCapText(null);
+      void refreshAll("/api/admin/");
+      toast("settings saved.");
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function compare(e: React.FormEvent) {
+    e.preventDefault();
+    if (topic.trim().length < 3) return toast("name a topic to test them on.");
+    setComparing(true);
+    try {
+      setCompared(await api<Compared>("/api/admin/ai/compare", { body: { topic: topic.trim() } }));
+    } catch (err) {
+      toast(errorText(err));
+    } finally {
+      setComparing(false);
+    }
   }
 
   return (
@@ -58,12 +99,13 @@ export default function AIView() {
           <Lede>How mocks are mixed, which Claude model writes the questions, and how much it is allowed to spend.</Lede>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 rounded-[18px] border-[2.5px] border-ink bg-white px-3.5 py-2.5">
-          <span aria-hidden="true" className="size-3 rounded-full border-2 border-ink bg-orange" />
+          <span aria-hidden="true" className={`size-3 rounded-full border-2 border-ink ${data.connected ? "bg-lime" : "bg-orange"}`} />
           <span className="flex flex-col gap-0.5">
-            <span className="text-[15px] font-extrabold">API key not connected yet</span>
-            <span className="text-[13px] font-semibold text-zinc-700">It will be kept on the server, never sent to browsers</span>
+            <span className="text-[15px] font-extrabold">{data.connected ? "AI Gateway connected" : "AI Gateway not connected"}</span>
+            <span className="text-[13px] font-semibold text-zinc-700">
+              {data.connected ? "The key stays on the server, never in browsers" : "Set AI_GATEWAY_API_KEY on the server. Until then mocks use the bank only"}
+            </span>
           </span>
-          <button type="button" onClick={() => toast("keys get added on the server. that part isn't built yet.")} className="min-h-11 cursor-pointer rounded-xl border-2 border-ink bg-white px-3.5 text-[13px] font-extrabold">Add key</button>
         </div>
       </header>
 
@@ -89,10 +131,11 @@ export default function AIView() {
       <section aria-labelledby="ai-model" className="flex flex-col gap-3.5">
         <div className="flex flex-col gap-1">
           <h2 id="ai-model" className={H2_BIG}>who writes the questions</h2>
-          <p className="text-[15px] font-semibold text-zinc-700">Costs are rough estimates for one 20-question mock and will be replaced by real numbers once mocks run.</p>
+          <p className="text-[15px] font-semibold text-zinc-700">Costs are estimates for one 20-question mock, writing and checking, at today&apos;s gateway prices.{spend.perMock !== null && ` So far this month an AI mock has really cost about ${rupees(spend.perMock)}.`}</p>
         </div>
         <div role="group" aria-label="Claude model" className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-3.5">
-          {MODELS.map(([id, name, blurb, cost]) => {
+          {MODELS.map(([id, name, blurb]) => {
+            const cost = rupees(data.estimate[id]);
             const on = form.model === id;
             return (
               <button key={id} type="button" aria-pressed={on} onClick={() => edit({ model: id })} className={`flex cursor-pointer flex-col items-start gap-2.5 rounded-3xl border-[2.5px] border-ink p-[18px] text-left ${on ? "-rotate-[0.6deg] bg-lime shadow-hard" : "bg-white"}`}>
@@ -109,10 +152,31 @@ export default function AIView() {
             );
           })}
         </div>
-        <div className="flex flex-wrap items-center gap-3 rounded-[20px] border-[2.5px] border-ink bg-lilac px-4 py-3.5">
-          <span className="flex-[1_1_300px] text-[15px] leading-[1.45] font-bold">Not sure a cheaper model is good enough? Have all three write questions on the same 5 topics and compare them side by side before switching.</span>
-          <button type="button" onClick={() => toast("the comparison runs once the AI is connected.")} className={`${PILL} bg-white`}>Run a comparison</button>
-        </div>
+        <form onSubmit={compare} className="flex flex-wrap items-center gap-3 rounded-[20px] border-[2.5px] border-ink bg-lilac px-4 py-3.5">
+          <span className="flex-[1_1_300px] text-[15px] leading-[1.45] font-bold">Not sure a cheaper model is good enough? Have all three write three questions on the same topic and compare them side by side. Nothing goes in the bank.</span>
+          <input aria-label="Topic to compare on" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. Dogra rule" className={`${FIELD} flex-[1_1_200px]`} />
+          <button type="submit" disabled={comparing || !data.connected} className={`${PILL} bg-white`}>{comparing ? "writing…" : "Run a comparison"}</button>
+        </form>
+        {compared && (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3.5" aria-live="polite">
+            {compared.results.map((r) => (
+              <div key={r.tier} className={`${CARD} flex flex-col gap-3 p-4`}>
+                <span className="font-display text-xl font-extrabold">{MODELS.find(([m]) => m === r.tier)?.[1]}</span>
+                {r.error && <span className="text-sm font-bold text-[#b3261e]">{r.error}</span>}
+                {r.questions.map((q, i) => (
+                  <div key={i} className="flex flex-col gap-1.5 border-t-[1.5px] border-zinc-200 pt-2.5">
+                    <span className="text-[15px] leading-[1.35] font-bold">{q.text}</span>
+                    {q.options.map((o, j) => (
+                      <span key={j} className={`rounded-lg border-2 border-ink px-2 py-1 text-[13px] font-semibold ${j === q.correct ? "bg-lime" : "bg-white"}`}>{"ABCD"[j]} · {o}</span>
+                    ))}
+                    <span className="text-[13px] leading-[1.4] font-semibold text-zinc-600">{q.why}</span>
+                  </div>
+                ))}
+              </div>
+            ))}
+            {compared.thin && <p className="text-sm font-bold">The bank has little on “{compared.topic}”, so all three wrote mostly from their own knowledge.</p>}
+          </div>
+        )}
       </section>
 
       <div className="flex flex-wrap items-start gap-6">
@@ -134,13 +198,27 @@ export default function AIView() {
           <div className="flex flex-col gap-2.5">
             <span className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="text-base font-extrabold">Monthly AI budget</span>
-              <span className="font-display text-[22px] font-extrabold">{rupees(SPEND.used)} <span className="text-base text-zinc-600">of {rupees(SPEND.cap)}</span></span>
+              <span className="font-display text-[22px] font-extrabold">{rupees(spend.used)} <span className="text-base text-zinc-600">used this month</span></span>
             </span>
-            <span role="img" aria-label={`${used} percent used, warning at ${SPEND.warnAt} percent`} className="relative block h-[18px] overflow-hidden rounded-full border-2 border-ink bg-cream">
-              <span className="anim-grow block h-full bg-lime" style={{ width: `${used}%` }} />
-              <span className="absolute inset-y-0 w-[3px] bg-orange" style={{ left: `${SPEND.warnAt}%` }} />
+            <span role="img" aria-label={`${used} percent used, warning at ${form.warnAt} percent`} className="relative block h-[18px] overflow-hidden rounded-full border-2 border-ink bg-cream">
+              <span className={`anim-grow block h-full ${used >= form.warnAt ? "bg-orange" : "bg-lime"}`} style={{ width: `${used}%` }} />
+              <span className="absolute inset-y-0 w-[3px] bg-orange" style={{ left: `${form.warnAt}%` }} />
             </span>
-            <span className="text-[13px] font-semibold text-zinc-700">You get an email at {SPEND.warnAt}%. At 100%, what happens is set in the guardrails.</span>
+            <label className="flex flex-wrap items-center gap-2 text-sm font-extrabold">
+              Cap, in rupees a month
+              <input
+                type="text"
+                inputMode="numeric"
+                value={capText ?? String(form.cap)}
+                onChange={(e) => {
+                  const t = e.target.value.replace(/\D/g, "").slice(0, 7);
+                  setCapText(t);
+                  if (t) edit({ cap: Number(t) });
+                }}
+                className={`${FIELD} w-32`}
+              />
+            </label>
+            <span className="text-[13px] font-semibold text-zinc-700">The overview turns orange at {form.warnAt}%. At 100%, what happens is set in the guardrails.</span>
           </div>
         </section>
 
@@ -176,15 +254,15 @@ export default function AIView() {
       <section aria-labelledby="ai-spend" className={`${CARD} flex flex-col gap-3.5 p-[22px]`}>
         <div className="flex flex-wrap items-baseline justify-between gap-2.5">
           <h2 id="ai-spend" className={H2}>spend, last 14 days</h2>
-          <span className="text-sm font-bold text-zinc-700">Peak: {rupees(peak)} on the day before the Patwari exam</span>
+          <span className="text-sm font-bold text-zinc-700">{peakDay ? `Peak: ${rupees(peak)} on ${dayName(peakDay.day)}` : "Nothing spent yet"}</span>
         </div>
-        <div role="img" aria-label={`Daily AI spend for the last 14 days, between ${Math.min(...SPEND.days)} and ${peak} rupees, highest the day before the Patwari exam`} className="flex h-[180px] items-end gap-1.5 border-b-[2.5px] border-ink pb-0.5">
-          {SPEND.days.map((v, i) => (
+        <div role="img" aria-label={`Daily AI spend for the last 14 days, between ${Math.min(...values)} and ${Math.max(...values)} rupees`} className="flex h-[180px] items-end gap-1.5 border-b-[2.5px] border-ink pb-0.5">
+          {spend.days.map((d, i) => (
             <span
-              key={i}
-              title={`${rupees(v)} · ${i === SPEND.days.length - 1 ? "today" : `${SPEND.days.length - 1 - i} days ago`}`}
-              className={`flex-1 rounded-t-lg border-2 border-b-0 border-ink ${v === peak ? "bg-orange" : i === SPEND.days.length - 1 ? "bg-ink" : "bg-lime"}`}
-              style={{ height: `${Math.round((v / peak) * 100)}%` }}
+              key={d.day}
+              title={`${rupees(d.rupees)} · ${i === spend.days.length - 1 ? "today" : dayName(d.day)}`}
+              className={`flex-1 rounded-t-lg border-2 border-b-0 border-ink ${peakDay && d.rupees === peak ? "bg-orange" : i === spend.days.length - 1 ? "bg-ink" : "bg-lime"}`}
+              style={{ height: `${Math.max(2, Math.round((d.rupees / peak) * 100))}%` }}
             />
           ))}
         </div>
@@ -193,8 +271,8 @@ export default function AIView() {
 
       <div className="flex flex-wrap items-center justify-end gap-2.5">
         {dirty && <span className="mr-auto text-sm font-extrabold" aria-live="polite">you have unsaved changes</span>}
-        <button type="button" disabled={!dirty} onClick={() => { setDraft({}); toast("back to the saved settings."); }} className={PILL}>Discard changes</button>
-        <button type="button" disabled={!dirty} onClick={save} className={`${PILL} min-h-[52px] bg-lime px-[26px] text-base shadow-[4px_4px_0_#0B0B0F]`}>Save settings</button>
+        <button type="button" disabled={!dirty || saving} onClick={() => { setDraft({}); setCapText(null); toast("back to the saved settings."); }} className={PILL}>Discard changes</button>
+        <button type="button" disabled={!dirty || saving} onClick={save} className={`${PILL} min-h-[52px] bg-lime px-[26px] text-base shadow-[4px_4px_0_#0B0B0F]`}>Save settings</button>
       </div>
     </main>
   );

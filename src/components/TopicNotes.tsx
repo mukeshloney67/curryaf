@@ -15,6 +15,16 @@ export function useNextNote(area: Area, topic: Topic) {
   return hrefs.find((h) => !isLearned(h)) ?? hrefs[0];
 }
 
+/** How much of each topic's notes the student has marked learned, in percent. Null when signed out. */
+export function useLearnedShare(area: Area) {
+  const { isLearned, signedIn } = useLearned();
+  return (topic: Topic) => {
+    if (!signedIn || !topic.subs.length) return null;
+    const done = topic.subs.filter((s) => isLearned(noteHref(area, topic.id, s))).length;
+    return Math.round((done / topic.subs.length) * 100);
+  };
+}
+
 /** The subtopic list on a topic page; every row opens its notes. */
 export default function TopicNotes({ area, topic, accent }: { area: Area; topic: Topic; accent: string }) {
   const { isLearned } = useLearned();

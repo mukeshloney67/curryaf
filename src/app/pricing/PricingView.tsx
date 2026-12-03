@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { SiteFooter, SiteNav } from "@/components/site";
 import { ArrowCircle, Chinu } from "@/components/ui";
-import { PLAN_COMPARE, PLAN_FEATURES, PRICING_FAQ } from "@/data/sample";
-import { usePlan } from "@/lib/user";
+import { planCompare, planFeatures, PRICING_FAQ } from "@/data/plans";
+import { planName, priceText, usePlan, usePublic } from "@/lib/user";
 
 type Period = "month" | "year";
 
@@ -35,6 +35,12 @@ export default function PricingView() {
   const [open, setOpen] = useState(0);
   const yearly = period === "year";
   const [plan] = usePlan();
+  const info = usePublic();
+  const features = planFeatures(info);
+  const compare = planCompare(info);
+  const month = info?.prices.pro_month ?? null;
+  const year = info?.prices.pro_year ?? null;
+  const yearSave = month && year ? Math.round((1 - year / (month * 12)) * 100) : 0;
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -49,7 +55,7 @@ export default function PricingView() {
           <div className="flex flex-col items-end gap-3.5">
             <Chinu width={96} mood="big" className="anim-wiggle" />
             <div role="group" aria-label="Billing period" className="flex gap-1.5 rounded-full border-[3px] border-ink bg-white p-[5px] shadow-[4px_4px_0_#0B0B0F]">
-              {([["month", "monthly"], ["year", "yearly · save more"]] as const).map(([id, label]) => {
+              {([["month", "monthly"], ["year", yearSave > 0 ? `yearly · save ${yearSave}%` : "yearly"]] as const).map(([id, label]) => {
                 const on = period === id;
                 return (
                   <button
@@ -77,7 +83,7 @@ export default function PricingView() {
               <span className="font-display text-[64px] leading-none font-extrabold tracking-[-0.06em]">₹0</span>
               <span className="font-serif text-2xl italic">no card needed</span>
             </span>
-            <FeatureList items={PLAN_FEATURES.free} />
+            <FeatureList items={features.free} />
             <Link href="/signup" className="mt-auto flex min-h-14 items-center justify-center rounded-full border-[3px] border-ink font-display text-[19px] font-extrabold">
               start free
             </Link>
@@ -88,13 +94,13 @@ export default function PricingView() {
             <span className="self-start rounded-full bg-lime px-3 py-1 text-xs font-extrabold tracking-[0.1em] text-ink">FOR SERIOUS ASPIRANTS</span>
             <h2 className="font-display text-[44px] leading-none font-extrabold tracking-[-0.05em]">Pro</h2>
             <span className="flex flex-wrap items-baseline gap-1.5">
-              <span className="font-display text-[52px] leading-none font-extrabold tracking-[-0.05em] text-lime">[YOUR PRICE]</span>
+              <span className="font-display text-[52px] leading-none font-extrabold tracking-[-0.05em] text-lime">{priceText(yearly ? year : month)}</span>
               <span className="font-serif text-2xl italic">{yearly ? "/ year" : "/ month"}</span>
             </span>
-            {yearly && <span className="self-start rounded-full bg-orange px-3 py-1 text-[13px] font-extrabold text-ink">save [X]% vs monthly</span>}
+            {yearly && yearSave > 0 && <span className="self-start rounded-full bg-orange px-3 py-1 text-[13px] font-extrabold text-ink">save {yearSave}% vs monthly</span>}
             <ul className="flex flex-col gap-2.5 text-[15px] font-semibold">
               <li className="font-extrabold text-lime">Everything in Free, plus:</li>
-              {PLAN_FEATURES.pro.map((f) => (
+              {features.pro.map((f) => (
                 <li key={f} className="flex items-start gap-2.5">
                   <Tick color="#D4FF3F" />
                   {f}
@@ -110,18 +116,18 @@ export default function PricingView() {
             <span className="self-start rounded-full border-2 border-ink bg-white px-3 py-1 text-xs font-extrabold tracking-[0.1em]">ONE EXAM, ALL IN</span>
             <h2 className="font-display text-[44px] leading-none font-extrabold tracking-[-0.05em]">Exam pack</h2>
             <span className="flex flex-wrap items-baseline gap-1.5">
-              <span className="font-display text-[52px] leading-none font-extrabold tracking-[-0.05em]">[YOUR PRICE]</span>
+              <span className="font-display text-[52px] leading-none font-extrabold tracking-[-0.05em]">{priceText(info?.prices.pack)}</span>
               <span className="font-serif text-2xl italic">one-time</span>
             </span>
-            <FeatureList items={PLAN_FEATURES.pack} />
+            <FeatureList items={features.pack} />
             <Link href={plan.tier === "pack" ? "/profile?tab=plan" : "/checkout?plan=pack"} className="mt-auto flex min-h-14 items-center justify-center rounded-full bg-ink px-4 text-center font-display text-[19px] font-extrabold text-white">
-              {plan.tier === "pack" ? `your ${plan.exam} pack ✓` : "pick my exam"}
+              {plan.tier === "pack" ? `your ${planName(plan)} ✓` : "pick my exam"}
             </Link>
           </div>
         </div>
 
         <div className="mt-[34px] flex flex-wrap justify-center gap-3 text-sm font-bold">
-          {["pay with UPI, cards or net banking", "cancel anytime", "GST invoice on every payment"].map((t) => (
+          {["pay with UPI, cards or net banking", "no auto-renew, nothing to cancel", "secure checkout by Razorpay"].map((t) => (
             <span key={t} className="rounded-full border-2 border-ink bg-white px-4 py-2">{t}</span>
           ))}
         </div>
@@ -142,7 +148,7 @@ export default function PricingView() {
               </tr>
             </thead>
             <tbody>
-              {PLAN_COMPARE.map(([name, free, pro, pack]) => (
+              {compare.map(([name, free, pro, pack]) => (
                 <tr key={name}>
                   <th scope="row" className="font-bold">{name}</th>
                   <td className="font-bold">{free}</td>
