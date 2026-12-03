@@ -1,6 +1,7 @@
 import Link from "next/link";
 import TryQuestion from "@/components/TryQuestion";
 import TryItLink from "@/components/TryItLink";
+import { LandingAccount } from "@/components/ProfileAvatar";
 import { NavLinks } from "@/components/site";
 import { ArrowCircle, Grain, Marquee, Sparkle } from "@/components/ui";
 import { EXAMS } from "@/data/sample";
@@ -47,10 +48,7 @@ export default function LandingPage() {
               curryaf
             </Link>
             <NavLinks />
-            <div className="flex items-center gap-2.5">
-              <Link href="/signup?mode=login" className="flex min-h-11 items-center px-3 text-[15px] font-bold">Log in</Link>
-              <Link href="/signup" className="flex min-h-12 items-center rounded-full bg-ink px-[22px] font-display text-[17px] font-extrabold text-white shadow-[4px_4px_0_#D4FF3F]">start free</Link>
-            </div>
+            <LandingAccount />
           </nav>
 
           <div className="flex flex-wrap items-center gap-14 pt-10 pb-[130px]">
@@ -125,7 +123,7 @@ export default function LandingPage() {
               <circle cx="12" cy="19.5" r="1.2" fill="currentColor" />
             </svg>
             <h3 className="mt-auto font-display text-5xl leading-[0.95] font-extrabold tracking-[-0.04em]">works on 2G</h3>
-            <p className="text-[15px] leading-[1.45] font-medium">Lite pages and offline packs, for when the network drops.</p>
+            <p className="text-[15px] leading-[1.45] font-medium">Lite pages, and mock answers that wait for the network to come back.</p>
           </div>
 
           <Link href="/pyq" className="flex min-h-[280px] min-w-0 flex-[1_1_260px] rotate-1 flex-col gap-2.5 rounded-[34px] border-[3px] border-white bg-white p-[30px] text-ink">

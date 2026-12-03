@@ -1,30 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BackLink } from "@/components/BackLink";
+import Gate from "@/components/Gate";
 import { toast } from "@/components/toast";
 import { ArrowCircle, Check, Chinu, Cross, Flame, Grain, Marquee, Sparkle } from "@/components/ui";
-import { DAILY_SET, practiceSet, questionsById } from "@/data/bank";
-import { DAILY_QUIZ, type Question } from "@/data/sample";
-import { MISTAKES_KEY, useDailyAttempt, useMistakes, type Pick } from "@/lib/progress";
-import { readStored, useHydrated } from "@/lib/store";
+import { api, ApiError, errorText, refreshAll } from "@/lib/api";
+import type { AnswerResult, PowerResult, QuizView as QuizData, StopResult } from "@/lib/types";
 import { useBookmarks } from "@/lib/user";
 
 const KEYS = ["a", "b", "c", "d"] as const;
-const DAILY_TIME = 600; // 10 minutes
-const SPEED_TIME = 60;
 const WIN_LINES = ["that's a W.", "ate.", "understood the assignment.", "no cap, correct."];
 const LOSS_LINES = ["bro thought.", "L. but we learn.", "it's okay bestie.", "plot twist: wrong."];
 const CONFETTI_COLORS = ["#D4FF3F", "#FF8AD1", "#2F5BFF", "#FFFFFF", "#B9A6FF", "#0B0B0F"];
+/** Each question gets its own background, in turn. */
+const BGS = ["#FF6A2B", "#B9A6FF", "#FF8AD1", "#7CF0FF", "#FFB443"];
 
+type Key = (typeof KEYS)[number];
+type Pick = Key | "skip";
 type Outcome = "ok" | "bad" | "skip";
 type Mode = "daily" | "practice" | "speed" | "mistakes" | "saved";
+type Revealed = QuizData["answers"][number];
 
 /** Heading for each way into the quiz, and where "done" goes if there's no page to return to. */
 const MODES: Record<Mode, { title: string; sub: string; home: string }> = {
-  daily: { title: "daily drop", sub: "friday, 27 november", home: "/dashboard" },
+  daily: { title: "daily drop", sub: "today's 15", home: "/dashboard" },
   practice: { title: "practice", sub: "no timer, take it easy", home: "/jk-gk" },
   speed: { title: "speed round", sub: "60 seconds, go", home: "/jk-gk" },
   mistakes: { title: "fix my mistakes", sub: "your Ls, round two", home: "/dashboard" },
@@ -33,35 +35,38 @@ const MODES: Record<Mode, { title: string; sub: string; home: string }> = {
 
 type Query = { get(name: string): string | null };
 
-/** The questions for this way into the quiz, with a line explaining anything unexpected. */
-function buildSet(mode: Mode, query: Query): { questions: Question[]; note?: string } {
-  if (mode === "daily") return { questions: DAILY_SET };
-  if (mode === "saved") {
-    const saved = questionsById((query.get("ids") ?? "").split(","));
-    return saved.length > 0 ? { questions: saved } : { questions: DAILY_QUIZ, note: "Nothing saved to quiz on yet, so here's a warm-up." };
-  }
-  if (mode === "mistakes") {
-    const missed = questionsById(readStored<string[]>(MISTAKES_KEY, [])).reverse().slice(0, 20);
-    return missed.length > 0
-      ? { questions: missed, note: "Get one right and it leaves your mistakes list." }
-      : { questions: DAILY_QUIZ, note: "No mistakes recorded yet, so here's a warm-up. Wrong answers land here." };
-  }
-  const topic = query.get("topic");
-  const subject = query.get("set") === "static" ? "static" : "jk";
-  return practiceSet(topic && /revision/i.test(topic) ? null : topic, subject, mode === "speed" ? 60 : 20);
+/** Where "back" goes. Practice and speed rounds go back to the subject they came from. */
+function homeFor(mode: Mode, set: string | null) {
+  if (mode !== "practice" && mode !== "speed") return MODES[mode].home;
+  return set === "static" ? "/static-gk" : set === "ca" ? "/current-affairs" : "/jk-gk";
 }
 
-function useCountdown(start: number | null, paused: boolean) {
-  const [left, setLeft] = useState(start ?? 0);
+/** What the link asks the server to build. */
+function startBody(mode: Mode, query: Query) {
+  const topic = query.get("topic") ?? undefined;
+  if (mode === "saved") return { mode, ids: (query.get("ids") ?? "").split(",").filter(Boolean).slice(0, 60) };
+  if (mode === "practice" || mode === "speed") {
+    const set = query.get("set");
+    return { mode, topic, set: set === "static" || set === "ca" ? set : ("jk" as const) };
+  }
+  if (mode === "mistakes") return { mode, topic };
+  return { mode };
+}
+
+/** Seconds left on a server deadline, ticking once a second. Null when there is no clock. */
+function useClock(seconds: number | null, stopped: boolean) {
+  const [deadline] = useState(() => (seconds === null ? null : Date.now() + seconds * 1000));
+  const read = useCallback(() => (deadline === null ? 0 : Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), [deadline]);
+  const [left, setLeft] = useState(read);
   useEffect(() => {
-    if (start === null || paused) return;
-    const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    if (deadline === null || stopped) return;
+    const t = setInterval(() => setLeft(read()), 250);
     return () => clearInterval(t);
-  }, [start, paused]);
+  }, [deadline, stopped, read]);
   return left;
 }
 
-const LOADING = <div className="min-h-screen bg-orange" />;
+const LOADING = <div className="min-h-screen bg-orange" aria-busy="true" />;
 
 export default function QuizView() {
   return (
@@ -73,87 +78,194 @@ export default function QuizView() {
 
 function QuizRoute() {
   const query = useSearchParams();
-  // Sets like "fix my mistakes" come from saved answers, which only exist in the browser.
-  const hydrated = useHydrated();
   // A new key restarts the quiz when the link asks for a different set.
-  return hydrated ? <Quiz key={query.toString()} query={query} /> : LOADING;
+  return <Gate fallback={LOADING}>{() => <Starter key={query.toString()} query={query} />}</Gate>;
 }
 
-function Quiz({ query }: { query: Query }) {
+/** Asks the server for the set (or today's drop, to resume it), then hands over to the quiz. */
+function Starter({ query }: { query: Query }) {
+  const router = useRouter();
   const asked = query.get("mode");
   const mode: Mode = asked && Object.hasOwn(MODES, asked) ? (asked as Mode) : "daily";
-  const daily = mode === "daily";
-  const info = MODES[mode];
-  const topic = query.get("topic");
-
-  // Fixed for the whole run: fixing a mistake mustn't reshuffle the set underneath the student.
-  const [{ questions, note }] = useState(() => buildSet(mode, query));
-  const total = questions.length;
-  const limit = daily ? DAILY_TIME : mode === "speed" ? SPEED_TIME : null;
-
-  const { isSaved, setSaved } = useBookmarks();
-  const { record } = useMistakes();
-  const [, setAttempt] = useDailyAttempt();
-  const [idx, setIdx] = useState(0);
-  const [picked, setPicked] = useState<Pick | null>(null);
-  const [picks, setPicks] = useState<Pick[]>([]);
-  const [aura, setAura] = useState(0);
-  const [fifty, setFifty] = useState(false);
-  const [hint, setHint] = useState(false);
-  const [usedFifty, setUsedFifty] = useState(false);
-  const [usedHint, setUsedHint] = useState(false);
-  const allDone = idx === total - 1 && picked !== null;
-  const timeLeft = useCountdown(limit, allDone);
-  const timeUp = limit !== null && timeLeft === 0;
-  const over = allDone || timeUp;
+  const [data, setData] = useState<QuizData | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  // Starting creates an attempt, so it must happen once even when React runs effects twice.
+  const started = useRef(false);
 
   useEffect(() => {
-    if (!daily || !over) return;
-    setAttempt({ picks: questions.map((_, i) => picks[i] ?? "skip"), seconds: DAILY_TIME - timeLeft, aura });
-    // Saved once, at the moment the drop ends.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [over]);
+    if (started.current) return;
+    started.current = true;
+    api<QuizData>("/api/quiz", { body: startBody(mode, query) })
+      .then((d) => {
+        // Today's drop is already done: the results page has it.
+        if (d.mode === "daily" && d.finished) router.replace("/results");
+        else setData(d);
+      })
+      .catch((e) => setError(e instanceof ApiError ? e : new ApiError(0, errorText(e))));
+  }, [mode, query, router]);
+
+  if (error) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-5 bg-orange px-6 text-center text-ink">
+        <Chinu width={110} mood="sad" />
+        <p className="max-w-[520px] font-display text-[28px] leading-tight font-extrabold tracking-[-0.02em]">{error.message}</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          {error.code === "plan_limit" && (
+            <Link href="/pricing" className="flex min-h-[52px] items-center rounded-full border-[3px] border-ink bg-lime px-6 font-display text-lg font-extrabold">see Pro</Link>
+          )}
+          <BackLink href={homeFor(mode, query.get("set"))} className="flex min-h-[52px] items-center rounded-full bg-ink px-6 font-display text-lg font-extrabold text-white">take me back</BackLink>
+        </div>
+      </div>
+    );
+  }
+  if (!data) return LOADING;
+  return <Quiz data={data} />;
+}
+
+function Quiz({ data }: { data: QuizData }) {
+  const mode = data.mode as Mode;
+  const daily = mode === "daily";
+  const info = MODES[mode];
+  const home = homeFor(mode, data.set);
+  const questions = data.questions;
+  const total = questions.length;
+  const limit = data.limit;
+
+  const { isSaved, setSaved } = useBookmarks();
+  // Everything the server has revealed so far, by question number.
+  const [answers, setAnswers] = useState<Revealed[]>(() => [...data.answers].sort((a, b) => a.idx - b.idx));
+  const firstOpen = (() => {
+    const done = new Set(data.answers.map((a) => a.idx));
+    const i = questions.findIndex((_, n) => !done.has(n));
+    return i === -1 ? Math.max(0, total - 1) : i;
+  })();
+  const [idx, setIdx] = useState(firstOpen);
+  const [aura, setAura] = useState(data.aura);
+  const [busy, setBusy] = useState(false);
+  const [hidden, setHidden] = useState<Key[]>([]);
+  const [hint, setHint] = useState<string | null>(null);
+  const [usedFifty, setUsedFifty] = useState(data.powers.fifty !== undefined);
+  const [usedHint, setUsedHint] = useState(data.powers.hint !== undefined);
+  const [finished, setFinished] = useState(data.finished || data.answers.length >= total);
+  const timeLeft = useClock(limit === null ? null : data.secondsLeft, finished);
+  const timeUp = limit !== null && timeLeft === 0;
+  const over = finished || timeUp;
+  const stopped = useRef(false);
+
+  // The clock ran out: tell the server so the attempt closes now (it would anyway, a little later).
+  useEffect(() => {
+    if (!timeUp || stopped.current) return;
+    stopped.current = true;
+    api<StopResult>(`/api/quiz/${data.id}/stop`, { method: "POST" })
+      .then((r) => setAura(r.aura))
+      .catch(() => undefined)
+      .finally(() => {
+        setFinished(true);
+        void refreshAll("/api/");
+      });
+  }, [timeUp, data.id]);
+
+  // A power-up used on this question before a reload: show it again.
+  const reshown = useRef(false);
+  useEffect(() => {
+    if (reshown.current) return;
+    reshown.current = true;
+    const open = !data.answers.some((a) => a.idx === firstOpen);
+    if (!open || data.finished) return;
+    for (const kind of ["fifty", "hint"] as const) {
+      if (data.powers[kind] !== firstOpen) continue;
+      api<PowerResult>(`/api/quiz/${data.id}/power`, { body: { idx: firstOpen, kind } })
+        .then((r) => ("hide" in r ? setHidden(r.hide as Key[]) : setHint(r.hint)))
+        .catch(() => undefined);
+    }
+  }, [data, firstOpen]);
 
   const q = questions[idx];
-  const bookmarked = isSaved(q.savedId);
+  const shown = answers.find((a) => a.idx === idx) ?? null;
+  const picked: Pick | null = shown?.pick ?? null;
+  const bookmarked = isSaved(q.id);
   const revealed = picked !== null;
   const skipped = picked === "skip";
-  const won = picked === q.correct;
+  const won = !!shown && shown.outcome === "ok";
   const isLast = idx === total - 1;
-  const hidden = fifty ? KEYS.filter((k) => k !== q.correct).slice(0, 2) : [];
+  const correctKey = shown?.correct;
 
-  const seq: Outcome[] = picks.map((p, i) => (p === "skip" ? "skip" : p === questions[i].correct ? "ok" : "bad"));
-  const right = seq.filter((o) => o === "ok").length;
+  const outcomeAt = (i: number) => answers.find((a) => a.idx === i)?.outcome as Outcome | undefined;
+  const right = answers.filter((a) => a.outcome === "ok").length;
   const current = idx;
+  // Right answers in a row, up to the last one answered.
   let combo = 0;
-  for (let i = seq.length - 1; i >= 0 && seq[i] === "ok"; i--) combo++;
+  for (let i = revealed ? idx : idx - 1; i >= 0 && outcomeAt(i) === "ok"; i--) combo++;
 
   function toggleSaved() {
-    setSaved(q.savedId, !bookmarked);
+    void setSaved(q.id, !bookmarked);
     if (bookmarked) toast("removed from saved.");
     else toast("saved. it's waiting for you under Saved.", { label: "see saved", href: "/saved" });
   }
-  function answer(choice: Pick) {
-    if (revealed || timeUp) return;
-    setPicked(choice);
-    setPicks((p) => [...p, choice]);
-    setAura((a) => a + (choice === "skip" ? -5 : choice === q.correct ? 10 : 2));
-    if (choice !== "skip") record([[q.savedId, choice !== q.correct]]);
+
+  async function answer(choice: Pick) {
+    if (revealed || over || busy) return;
+    setBusy(true);
+    try {
+      const r = await api<AnswerResult>(`/api/quiz/${data.id}/answer`, { body: { idx, pick: choice } });
+      setAnswers((list) => [...list.filter((a) => a.idx !== r.idx), r]);
+      setAura(r.total);
+      if (r.finished) {
+        setFinished(true);
+        void refreshAll("/api/");
+      }
+    } catch (e) {
+      if (e instanceof ApiError && (e.code === "time_up" || e.code === "finished")) {
+        setFinished(true);
+        toast(e.message);
+      } else if (e instanceof ApiError && e.code === "answered") {
+        // Answered in another tab: reload what the server has.
+        const fresh = await api<QuizData>(`/api/quiz/${data.id}`).catch(() => null);
+        if (fresh) setAnswers(fresh.answers);
+      } else {
+        toast(errorText(e));
+      }
+    } finally {
+      setBusy(false);
+    }
   }
+
+  async function power(kind: "fifty" | "hint") {
+    if (revealed || over || busy) return;
+    setBusy(true);
+    try {
+      const r = await api<PowerResult>(`/api/quiz/${data.id}/power`, { body: { idx, kind } });
+      if ("hide" in r) {
+        setHidden(r.hide as Key[]);
+        setUsedFifty(true);
+      } else {
+        setHint(r.hint);
+        setUsedHint(true);
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "used") {
+        if (kind === "fifty") setUsedFifty(true);
+        else setUsedHint(true);
+      }
+      toast(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function next() {
-    setIdx((i) => i + 1);
-    setPicked(null);
-    setFifty(false);
-    setHint(false);
+    setIdx((i) => Math.min(total - 1, i + 1));
+    setHidden([]);
+    setHint(null);
   }
 
   let chinuSays = limit === null ? "take your time. no timer here." : "take your time. or don't. the timer is ticking.";
-  if (hint && !revealed) chinuSays = q.hint;
+  if (hint && !revealed) chinuSays = hint;
   if (revealed) chinuSays = skipped ? "skipped. smart if you were guessing." : won ? "see? you're literally him. or her. or them." : "happens to the best of us. read the why.";
 
   if (timeUp && !revealed) chinuSays = "time's up. pencils down, bestie.";
 
-  const locked = revealed || timeUp;
+  const locked = revealed || over || busy;
   const powerCls = (used: boolean) =>
     `min-h-[46px] rounded-full border-[3px] border-ink px-[18px] text-[15px] font-extrabold text-ink ${used || locked ? "cursor-default border-dashed opacity-50" : "cursor-pointer bg-white shadow-hard-sm"}`;
 
@@ -165,9 +277,9 @@ function Quiz({ query }: { query: Query }) {
   ) : (
     <div className="flex flex-col gap-2.5">
       <p role="status" className="font-display text-2xl font-extrabold">
-        {right} of {picks.length} right{timeUp && picks.length < total ? " before the clock ran out" : ""}.
+        {right} of {answers.length} right{timeUp && answers.length < total ? " before the clock ran out" : ""}.
       </p>
-      <BackLink href={info.home} className={finishCls}>
+      <BackLink href={home} className={finishCls}>
         done, take me back <ArrowCircle size={50} icon="right" />
       </BackLink>
     </div>
@@ -178,23 +290,25 @@ function Quiz({ query }: { query: Query }) {
   const ring = 113 * (timeLeft / (limit ?? 1));
 
   return (
-    <div className="relative flex min-h-screen flex-col overflow-hidden text-ink transition-[background] duration-400" style={{ background: q.bg }}>
+    <div className="relative flex min-h-screen flex-col overflow-hidden text-ink transition-[background] duration-400" style={{ background: BGS[idx % BGS.length] }}>
       <Grain id="grain-quiz" />
 
       {/* ── Top bar ── */}
       <div className="page-wrap relative flex w-full flex-col gap-4 pt-[22px]">
         <div className="flex flex-wrap items-center justify-between gap-3.5">
           <div className="flex items-center gap-3.5">
-            <BackLink href={info.home} aria-label="Quit quiz" className="flex size-[52px] items-center justify-center rounded-full bg-ink text-white">
+            <BackLink href={home} aria-label="Quit quiz" className="flex size-[52px] items-center justify-center rounded-full bg-ink text-white">
               <Cross size={22} />
             </BackLink>
             <span className="flex flex-col">
               <span className="font-display text-2xl leading-none font-extrabold tracking-[-0.02em]">{info.title}</span>
-              <span className="font-serif text-[21px] leading-[1.1] italic">{topic ?? info.sub}</span>
+              <span className="font-serif text-[21px] leading-[1.1] italic">{data.topic ?? data.sub ?? info.sub}</span>
             </span>
-            <span className="flex items-center gap-2 rounded-full bg-ink px-3 py-[7px] text-[13px] font-bold text-white max-sm:hidden">
-              <span className="anim-pulse block size-2 rounded-full bg-lime" />[N] people on this q rn
-            </span>
+            {data.live !== null && data.live > 1 && (
+              <span className="flex items-center gap-2 rounded-full bg-ink px-3 py-[7px] text-[13px] font-bold text-white max-sm:hidden">
+                <span className="anim-pulse block size-2 rounded-full bg-lime" />{data.live.toLocaleString("en-IN")} people in today&apos;s drop rn
+              </span>
+            )}
           </div>
           <div className="flex items-baseline gap-1">
             <span className="font-serif text-[38px] italic">q</span>
@@ -223,8 +337,9 @@ function Quiz({ query }: { query: Query }) {
         <div className={`grid ${total > 20 ? "gap-px" : "gap-1.5"}`} style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }} aria-hidden="true">
           {Array.from({ length: total }, (_, i) => {
             let bg = "rgba(255,255,255,0.75)";
-            if (i < seq.length) bg = seq[i] === "ok" ? "#D4FF3F" : seq[i] === "skip" ? "#FFFFFF" : "#FF8AD1";
-            if (i === current) bg = revealed ? (won ? "#D4FF3F" : "#FF8AD1") : "#0B0B0F";
+            const o = outcomeAt(i);
+            if (o) bg = o === "ok" ? "#D4FF3F" : o === "skip" ? "#FFFFFF" : "#FF8AD1";
+            if (i === current) bg = revealed ? (won ? "#D4FF3F" : skipped ? "#FFFFFF" : "#FF8AD1") : "#0B0B0F";
             return <div key={i} className={`h-3.5 rounded-full border-ink ${total > 20 ? "border" : "border-[2.5px]"}`} style={{ background: bg }} />;
           })}
         </div>
@@ -260,27 +375,29 @@ function Quiz({ query }: { query: Query }) {
 
         <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-3.5">
           <div className="flex flex-wrap gap-2" role="group" aria-label="Power-ups">
-            <button type="button" className={powerCls(usedFifty)} disabled={usedFifty || locked} onClick={() => { setFifty(true); setUsedFifty(true); }}>50/50</button>
-            <button type="button" className={powerCls(usedHint)} disabled={usedHint || locked} onClick={() => { setHint(true); setUsedHint(true); }}>ask chinu</button>
+            <button type="button" className={powerCls(usedFifty)} disabled={usedFifty || locked} onClick={() => power("fifty")}>50/50</button>
+            <button type="button" className={powerCls(usedHint)} disabled={usedHint || locked} onClick={() => power("hint")}>ask chinu</button>
             <button type="button" className={powerCls(false)} disabled={locked} onClick={() => answer("skip")}>skip (−5 aura)</button>
           </div>
 
           {q.opts.map((text, i) => {
             const key = KEYS[i];
             const gone = hidden.includes(key) && !revealed;
-            const isRight = revealed && key === q.correct;
-            const isWrong = revealed && key === picked && key !== q.correct;
+            const isRight = revealed && key === correctKey;
+            const isWrong = revealed && key === picked && key !== correctKey;
             let look = "bg-white shadow-hard cursor-pointer";
             if (gone) look = "bg-transparent border-dashed opacity-35 line-through cursor-default";
             else if (isRight) look = "bg-lime shadow-[7px_7px_0_#0B0B0F] -rotate-[1.5deg] scale-[1.03]";
             else if (isWrong) look = "anim-shake bg-ink text-pink! shadow-[3px_3px_0_#FFFFFF] line-through";
             else if (revealed) look = "bg-white opacity-45";
-            else if (timeUp) look = "bg-white opacity-45 cursor-default";
+            else if (over) look = "bg-white opacity-45 cursor-default";
+            else if (busy) look = "bg-white shadow-hard cursor-wait";
             return (
               <button
                 key={`${idx}-${key}`}
                 type="button"
                 disabled={gone || locked}
+                aria-busy={busy || undefined}
                 onClick={() => answer(key)}
                 className={`flex min-h-20 w-full items-center gap-4 rounded-full border-[3px] border-ink py-2.5 pr-[22px] pl-3 text-[21px] font-extrabold text-ink transition-[transform,opacity] duration-150 max-sm:text-lg ${look}`}
               >
@@ -296,9 +413,9 @@ function Quiz({ query }: { query: Query }) {
             <>
               <div className="mt-1.5 flex items-start gap-3.5 rounded-[28px] bg-ink px-[22px] py-[18px] text-white">
                 <span className="font-serif text-[30px] leading-none text-lime italic">why</span>
-                <p className="text-base leading-[1.55]">{q.why}</p>
+                <p className="text-base leading-[1.55]">{shown?.why || (skipped ? `The answer was ${correctKey?.toUpperCase()}.` : "")}</p>
               </div>
-              {isLast || timeUp ? (
+              {isLast || over ? (
                 finish
               ) : (
                 <button type="button" onClick={next} className="mt-1.5 flex h-[72px] cursor-pointer items-center justify-between rounded-full bg-ink pr-2.5 pl-[30px] font-display text-2xl font-extrabold text-white shadow-[6px_6px_0_#FFFFFF]">
@@ -306,12 +423,12 @@ function Quiz({ query }: { query: Query }) {
                 </button>
               )}
             </>
-          ) : timeUp ? (
+          ) : over ? (
             finish
           ) : (
             <p className="mt-2 font-serif text-[30px] leading-[1.1] italic">lock in. no googling, we see you.</p>
           )}
-          {note && <p className="text-sm font-bold">{note}</p>}
+          {data.note && <p className="text-sm font-bold">{data.note}</p>}
         </div>
       </main>
 

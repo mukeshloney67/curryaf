@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { SiteFooter, SiteNav } from "@/components/site";
+import { toast } from "@/components/toast";
 import { ArrowCircle, Chinu, Grain, Marquee } from "@/components/ui";
+import { api, errorText } from "@/lib/api";
+import { useMe } from "@/lib/user";
 
 type Topic = "mistake" | "bug" | "coaching" | "other";
 
@@ -28,14 +31,37 @@ const TOPICS: [Topic, string, string, string][] = [
   ["other", "something else", "your message", "Anything goes."],
 ];
 
-const CHANNELS: [label: string, value: string][] = [["EMAIL", "[your email]"], ["INSTAGRAM", "[@your handle]"], ["TELEGRAM", "[your channel]"]];
+/**
+ * Public ways to reach CurryAF, shown beside the form, e.g. ["EMAIL", "hello@example.com", "mailto:hello@example.com"].
+ * Hidden while empty: messages from the form land in the admin panel under Messages either way.
+ */
+const CHANNELS: [label: string, value: string, href?: string][] = [];
 
 const FIELD = "rounded-2xl border-[2.5px] border-ink px-3.5 py-3 text-base font-semibold focus:border-electric focus:shadow-[0_0_0_4px_rgba(47,91,255,0.2)] focus:outline-none";
 
 export default function AboutView() {
   const [topic, setTopic] = useState<Topic>("mistake");
   const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState("");
+  const { signedIn } = useMe();
   const cur = TOPICS.find((t) => t[0] === topic)!;
+
+  async function send(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (sending) return;
+    const f = new FormData(e.currentTarget);
+    setSending(true);
+    try {
+      await api("/api/contact", { body: { name: f.get("name"), contact: f.get("contact"), topic: cur[1], message } });
+      setSent(true);
+      setMessage("");
+    } catch (err) {
+      toast(errorText(err));
+    } finally {
+      setSending(false);
+    }
+  }
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -105,37 +131,46 @@ export default function AboutView() {
               <span className="font-display text-[clamp(90px,11vw,170px)] leading-[0.8] font-extrabold tracking-[-0.07em] text-lime">hi.</span>
             </h2>
             <p className="text-lg leading-normal text-mist">Questions, bugs, a wrong answer, or you run a coaching centre and want to team up. We read everything.</p>
-            <div className="flex flex-col gap-2.5">
-              {CHANNELS.map(([label, value]) => (
-                <span key={label} className="rounded-[18px] bg-ink px-[18px] py-3.5 font-bold">
-                  <span className="block text-xs font-extrabold tracking-[0.12em] text-lime">{label}</span>
-                  {value}
-                </span>
-              ))}
-            </div>
+            {CHANNELS.length > 0 && (
+              <div className="flex flex-col gap-2.5">
+                {CHANNELS.map(([label, value, href]) => {
+                  const body = (
+                    <>
+                      <span className="block text-xs font-extrabold tracking-[0.12em] text-lime">{label}</span>
+                      {value}
+                    </>
+                  );
+                  return href ? (
+                    <a key={label} href={href} className="rounded-[18px] bg-ink px-[18px] py-3.5 font-bold break-words hover:underline">{body}</a>
+                  ) : (
+                    <span key={label} className="rounded-[18px] bg-ink px-[18px] py-3.5 font-bold break-words">{body}</span>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="min-w-0 flex-[1_1_520px]">
             {sent ? (
               <div className="flex flex-col items-start gap-3 rounded-[32px] border-[3px] border-ink bg-lime p-[34px] text-ink shadow-[7px_7px_0_#0B0B0F]" role="status">
                 <span className="anim-pop font-display text-[56px] leading-none font-extrabold tracking-[-0.05em]">sent.</span>
-                <p className="text-lg leading-normal font-semibold">We usually reply within [N] working days. If you reported a mistake, you&apos;ll get +25 aura once it&apos;s confirmed.</p>
-                <p className="rounded-2xl border-2 border-dashed border-ink bg-white px-4 py-3 text-sm font-bold">Heads up: this is a preview build. The form isn&apos;t connected yet, so nothing was delivered.</p>
+                <p className="text-lg leading-normal font-semibold">We read every message, and we&apos;ll reply to the email or phone number you left.</p>
+                <p className="rounded-2xl border-2 border-dashed border-ink bg-white px-4 py-3 text-sm font-bold">Found a wrong answer while practising? The &ldquo;report it&rdquo; link under the question is quickest: it tells us exactly which one, and you get +25 aura if we fix it.</p>
                 <button type="button" onClick={() => setSent(false)} className="min-h-12 cursor-pointer rounded-full border-[2.5px] border-ink bg-white px-5 text-[15px] font-extrabold">send another</button>
               </div>
             ) : (
               <form
-                onSubmit={(e) => { e.preventDefault(); setSent(true); }}
+                onSubmit={(e) => void send(e)}
                 className="flex flex-col gap-4 rounded-[32px] border-[3px] border-ink bg-white p-[clamp(20px,3vw,32px)] text-ink shadow-[7px_7px_0_#0B0B0F]"
               >
                 <div className="flex flex-wrap gap-3.5">
                   <div className="flex flex-[1_1_200px] flex-col gap-1.5">
                     <label htmlFor="ab-name" className="text-sm font-extrabold">name</label>
-                    <input id="ab-name" type="text" autoComplete="name" required className={FIELD} />
+                    <input id="ab-name" name="name" type="text" autoComplete="name" required maxLength={80} defaultValue={signedIn?.user.name ?? ""} key={signedIn?.user.id ?? "guest"} className={FIELD} />
                   </div>
                   <div className="flex flex-[1_1_200px] flex-col gap-1.5">
                     <label htmlFor="ab-contact" className="text-sm font-extrabold">email or phone</label>
-                    <input id="ab-contact" type="text" autoComplete="email" required className={FIELD} />
+                    <input id="ab-contact" name="contact" type="text" autoComplete="email" required minLength={5} maxLength={120} defaultValue={signedIn?.user.email ?? signedIn?.user.phone ?? ""} key={signedIn?.user.id ?? "guest"} className={FIELD} />
                   </div>
                 </div>
                 <div className="flex flex-col gap-2">
@@ -150,10 +185,10 @@ export default function AboutView() {
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="ab-msg" className="text-sm font-extrabold">{cur[2]}</label>
-                  <textarea id="ab-msg" rows={5} required placeholder={cur[3]} className={`${FIELD} resize-y font-medium`} />
+                  <textarea id="ab-msg" name="message" rows={5} required minLength={10} maxLength={4000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={cur[3]} className={`${FIELD} resize-y font-medium`} />
                 </div>
-                <button type="submit" className="flex min-h-[58px] cursor-pointer items-center gap-3 self-start rounded-full bg-ink pr-2 pl-6 font-display text-[19px] font-extrabold text-lime shadow-[4px_4px_0_#FF8AD1]">
-                  send it <ArrowCircle size={42} bg="#D4FF3F" color="#0B0B0F" icon="right" />
+                <button type="submit" disabled={sending} className="flex min-h-[58px] cursor-pointer items-center gap-3 self-start rounded-full bg-ink pr-2 pl-6 font-display text-[19px] font-extrabold text-lime shadow-[4px_4px_0_#FF8AD1] disabled:opacity-60">
+                  {sending ? "sending…" : "send it"} <ArrowCircle size={42} bg="#D4FF3F" color="#0B0B0F" icon="right" />
                 </button>
               </form>
             )}

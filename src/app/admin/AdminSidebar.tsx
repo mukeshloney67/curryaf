@@ -4,19 +4,23 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/admin";
 import { Sparkle } from "@/components/ui";
-import { useAdmin } from "@/lib/admin";
+import { useApi } from "@/lib/api";
+import type { AdminOverview, Messages } from "@/lib/types";
 
 export default function AdminSidebar() {
   const path = usePathname();
-  const { waiting, flaggedLeft } = useAdmin();
+  const { data: ov } = useApi<AdminOverview>("/api/admin/overview", { refreshInterval: 60_000 });
+  const { data: inbox } = useApi<Messages>("/api/admin/messages", { refreshInterval: 120_000 });
 
   const nav: { href: string; label: string; icon: IconName; count?: number }[] = [
     { href: "/admin", label: "Overview", icon: "home" },
     { href: "/admin/questions", label: "Question bank", icon: "bank" },
     { href: "/admin/questions/new", label: "Add a question", icon: "plus" },
-    // One import is waiting for review until its flagged questions are dealt with.
-    { href: "/admin/import", label: "PDF import", icon: "file", count: flaggedLeft > 0 ? 1 : 0 },
-    { href: "/admin/review", label: "Review queue", icon: "check", count: waiting("reports") + waiting("held") },
+    { href: "/admin/import", label: "PDF import", icon: "file", count: ov?.import && ov.import.flaggedLeft + ov.import.cleanLeft > 0 ? 1 : 0 },
+    { href: "/admin/review", label: "Review queue", icon: "check", count: (ov?.reports ?? 0) + (ov?.held ?? 0) },
+    { href: "/admin/content", label: "Current affairs & dates", icon: "news" },
+    { href: "/admin/mocks", label: "Mock tests", icon: "timer" },
+    { href: "/admin/messages", label: "Messages", icon: "mail", count: inbox?.open ?? 0 },
     { href: "/admin/ai", label: "AI & limits", icon: "spark" },
   ];
 
@@ -49,7 +53,7 @@ export default function AdminSidebar() {
           <Icon name="external" stroke={2.2} />
           View the live site
         </Link>
-        <span>Preview: no sign-in yet, changes stay in this browser.</span>
+        <span>Every change here is live for students.</span>
       </div>
     </aside>
   );

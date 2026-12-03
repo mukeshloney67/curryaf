@@ -1,27 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Gate from "@/components/Gate";
 import { Breadcrumb, SiteFooter, SiteNav } from "@/components/site";
 import { toast } from "@/components/toast";
 import { ArrowCircle, Chinu, Grain } from "@/components/ui";
-import { EXAMS, MOCKS } from "@/data/sample";
-import { useMockResults } from "@/lib/progress";
+import { EXAMS } from "@/data/sample";
+import { api, errorText, useApi } from "@/lib/api";
 import { setQuery, WithQuery } from "@/lib/query";
 import { showSection } from "@/lib/scroll";
-import { useStored } from "@/lib/store";
-import { unlocks, usePlan } from "@/lib/user";
+import type { MocksList } from "@/lib/types";
+import { usePublic } from "@/lib/user";
 
-const TYPES = ["All", "Full", "Sectional", "PYQ"];
-const EXAM_FILTERS = ["All exams", ...EXAMS];
-const TYPE_BG = { Full: "#FFFFFF", Sectional: "#D4FF3F", PYQ: "#2F5BFF" } as const;
+type Mock = MocksList["mocks"][number];
+type Live = NonNullable<MocksList["live"]>;
 
-const SECTIONS = [
-  { name: "General Awareness", v: 78, c: "#D4FF3F" },
-  { name: "J&K GK", v: 84, c: "#FF8AD1" },
-  { name: "Reasoning", v: 62, c: "#B9A6FF" },
-  { name: "English", v: 55, c: "#2F5BFF" },
-];
+const TYPES: [string, string][] = [["all", "All"], ["full", "Full"], ["sectional", "Sectional"], ["pyq", "PYQ"]];
+const TYPE_NAME: Record<string, string> = { full: "Full", sectional: "Sectional", pyq: "PYQ" };
+const TYPE_BG: Record<string, string> = { full: "#FFFFFF", sectional: "#D4FF3F", pyq: "#2F5BFF" };
+const SECTION_COLORS = ["#D4FF3F", "#FF8AD1", "#B9A6FF", "#2F5BFF", "#FF6A2B", "#7CF0FF"];
+
+/** Marks come in quarters, from negative marking. */
+const marks = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0$/, ""));
 
 function paletteClass(n: number) {
   if (n === 19) return "bg-ink border-ink text-lime";
@@ -31,10 +32,24 @@ function paletteClass(n: number) {
   return "bg-transparent border-zinc-400 text-zinc-600";
 }
 
-function Countdown({ d, h, m }: { d: string; h: string; m: string }) {
+/** Days, hours and minutes until a moment, ticking every 15 seconds. */
+function useUntil(iso: string) {
+  const at = Date.parse(iso);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  const mins = Math.max(0, Math.ceil((at - now) / 60_000));
+  return { d: Math.floor(mins / 1440), h: Math.floor((mins % 1440) / 60), m: mins % 60, past: at <= now };
+}
+
+function Countdown({ at }: { at: string }) {
+  const { d, h, m } = useUntil(at);
+  const pad = (n: number) => String(n).padStart(2, "0");
   return (
-    <div className="grid grid-cols-3 gap-2" role="img" aria-label={`Starts in ${+d} days ${+h} hours ${+m} minutes`}>
-      {[[d, "DAYS"], [h, "HOURS"], [m, "MINS"]].map(([v, l]) => (
+    <div className="grid grid-cols-3 gap-2" role="img" aria-label={`Starts in ${d} days ${h} hours ${m} minutes`}>
+      {[[pad(d), "DAYS"], [pad(h), "HOURS"], [pad(m), "MINS"]].map(([v, l]) => (
         <div key={l} className="flex flex-col items-center rounded-2xl border-[1.5px] border-zinc-700 bg-zinc-900 p-2.5">
           <span className="font-display text-[34px] leading-none font-extrabold text-lime">{v}</span>
           <span className="text-[11px] font-bold text-zinc-400">{l}</span>
@@ -45,41 +60,48 @@ function Countdown({ d, h, m }: { d: string; h: string; m: string }) {
 }
 
 export default function MocksView() {
-  return <WithQuery>{(query) => <Mocks examParam={query.get("exam")} />}</WithQuery>;
+  return (
+    <Gate fallback={<div className="min-h-screen bg-lilac" aria-busy="true" />}>
+      {() => <WithQuery>{(query) => <Mocks examParam={query.get("exam")} />}</WithQuery>}
+    </Gate>
+  );
 }
 
 function Mocks({ examParam }: { examParam: string | null }) {
-  const [type, setType] = useState("All");
-  const exam = examParam && EXAM_FILTERS.includes(examParam) ? examParam : "All exams";
-  const setExam = (e: string) => setQuery("exam", e);
-  const [seat, setSeat] = useStored("sunday-seat", false);
-  const [results] = useMockResults();
-  const [plan] = usePlan();
+  const { data, mutate } = useApi<MocksList>("/api/mocks");
+  const info = usePublic();
+  const [type, setType] = useState("all");
+  const examFilters = ["All exams", ...(info?.exams.length ? info.exams : EXAMS)];
+  const exam = examParam && examFilters.includes(examParam) ? examParam : "All exams";
+  const setExam = (e: string) => setQuery("exam", e === "All exams" ? null : e);
   const [reportFor, setReportFor] = useState<string | null>(null);
-  // Opens on a mock the student has actually taken, if there is one.
-  const report = MOCKS.find((t) => t.title === reportFor) ?? MOCKS.find((t) => results[t.title]) ?? MOCKS[0];
-  const fullReport = report.type === "Full";
-  const mine = results[report.title];
-  const bars = mine
-    ? SECTIONS.map((s) => {
-        const got = mine.sections.find((x) => x.label === s.name);
-        return { ...s, v: got ? Math.round((got.right / got.of) * 100) : 0 };
-      })
-    : SECTIONS.filter((s) => fullReport || s.name === "J&K GK");
-  const noOwnMock = exam !== "All exams" && !MOCKS.some((t) => t.exam === exam);
+  const [seatBusy, setSeatBusy] = useState(false);
 
-  function reserve() {
-    setSeat(!seat);
-    toast(seat ? "seat released. you can reserve again any time before Sunday." : "seat saved on this device. see you Sunday.");
+  const all = data?.mocks ?? [];
+  const taken = all.filter((t) => t.result);
+  // The report opens on the mock picked, else the latest one taken.
+  const report = all.find((t) => t.id === reportFor && t.result) ?? [...taken].sort((a, b) => b.result!.finishedAt.localeCompare(a.result!.finishedAt))[0] ?? null;
+  const mine = report?.result ?? null;
+  const tests = all.filter((t) => type === "all" || t.type === type).filter((t) => exam === "All exams" || t.exam === exam || t.exam === "Any");
+  const noOwnMock = exam !== "All exams" && !all.some((t) => t.exam === exam);
+  const live = data?.live ?? null;
+
+  async function reserve(l: Live) {
+    setSeatBusy(true);
+    try {
+      const next = await api<Live>(`/api/mocks/${encodeURIComponent(l.id)}/seat`, { method: l.reserved ? "DELETE" : "PUT" });
+      await mutate((d) => (d ? { ...d, live: next } : d), { revalidate: false });
+      toast(l.reserved ? "seat released. you can reserve again any time before it starts." : "seat reserved. see you on Sunday.");
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setSeatBusy(false);
+    }
   }
-  function openReport(title: string) {
-    setReportFor(title);
+  function openReport(id: string) {
+    setReportFor(id);
     showSection("report");
   }
-
-  const tests = MOCKS.filter((t) => type === "All" || t.type === type).filter(
-    (t) => exam === "All exams" || t.exam === exam || t.exam === "Any",
-  );
 
   return (
     <div className="overflow-x-hidden bg-cream text-ink">
@@ -105,18 +127,7 @@ function Mocks({ examParam }: { examParam: string | null }) {
 
           <div className="relative min-w-0 flex-[0_1_420px] pt-[30px]">
             <Chinu width={92} fill="#D4FF3F" className="anim-wiggle absolute -top-[18px] -left-[26px] z-[2]" />
-            <div className="flex -rotate-2 flex-col gap-3.5 rounded-[34px] bg-ink px-6 pt-7 pb-6 text-white shadow-[7px_7px_0_#FF8AD1]">
-              <span className="flex items-center gap-2 self-end rounded-full bg-pink px-[11px] py-1.5 text-[11px] font-extrabold tracking-[0.14em] text-ink">
-                <span className="anim-pulse block size-2 rounded-full bg-ink" />REGISTRATIONS OPEN
-              </span>
-              <span className="text-xs font-extrabold tracking-[0.14em] text-lime">ALL-J&amp;K LIVE MOCK</span>
-              <h2 className="font-display text-[44px] leading-none font-extrabold tracking-[-0.05em]">this sunday</h2>
-              <span className="text-[15px] text-zinc-300">Same paper, same time, for everyone across J&amp;K. One live rank list.</span>
-              <Countdown d="02" h="14" m="36" />
-              <button type="button" aria-pressed={seat} onClick={reserve} className="mt-1 flex h-14 cursor-pointer items-center justify-between rounded-full bg-lime pr-[7px] pl-[22px] font-display text-[19px] font-extrabold text-ink">
-                {seat ? "seat reserved ✓" : "reserve my seat"} <ArrowCircle size={42} />
-              </button>
-            </div>
+            <LiveCard live={live} loading={!data} busy={seatBusy} paid={data ? data.plan.tier !== "free" : false} onReserve={reserve} />
           </div>
         </div>
       </header>
@@ -127,73 +138,27 @@ function Mocks({ examParam }: { examParam: string | null }) {
             pick your <span className="font-serif font-normal tracking-[-0.01em] italic">mock</span>
           </h2>
           <div className="flex gap-1.5 rounded-full border-[2.5px] border-ink bg-white p-[5px]" role="group" aria-label="Test type">
-            {TYPES.map((t) => (
-              <button key={t} type="button" onClick={() => setType(t)} aria-pressed={type === t} className={`min-h-10 cursor-pointer rounded-full px-4 text-sm font-extrabold ${type === t ? "bg-ink text-lime" : "text-ink"}`}>
-                {t}
+            {TYPES.map(([id, label]) => (
+              <button key={id} type="button" onClick={() => setType(id)} aria-pressed={type === id} className={`min-h-10 cursor-pointer rounded-full px-4 text-sm font-extrabold ${type === id ? "bg-ink text-lime" : "text-ink"}`}>
+                {label}
               </button>
             ))}
           </div>
         </div>
         <div className="mb-[30px] flex flex-wrap gap-2" role="group" aria-label="Exam">
-          {EXAM_FILTERS.map((e) => (
+          {examFilters.map((e) => (
             <button key={e} type="button" onClick={() => setExam(e)} aria-pressed={exam === e} className={`min-h-11 cursor-pointer rounded-full border-[2.5px] border-ink px-[18px] text-[15px] font-extrabold ${exam === e ? "-rotate-2 bg-ink text-white" : "bg-white text-ink"}`}>
               {e}
             </button>
           ))}
         </div>
 
+        {!data && <p className="font-serif text-[28px] italic" aria-busy="true">loading the mocks…</p>}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-5">
-          {tests.map((t) => {
-            const taken = results[t.title];
-            const state = taken ? "done" : t.state === "pro" && unlocks(plan, t.exam) ? "new" : t.state;
-            const dark = t.type === "PYQ";
-            return (
-              <article key={t.title} className="relative flex min-h-[290px] flex-col gap-2 rounded-[30px] border-[3px] border-ink p-6 shadow-hard" style={{ background: TYPE_BG[t.type], color: dark ? "#FFFFFF" : "#0B0B0F" }}>
-                {state === "pro" && (
-                  <span className="absolute -top-3.5 right-[18px] rotate-6 rounded-full border-[3px] border-ink bg-lime px-3 py-[3px] font-display text-[15px] font-extrabold text-ink">PRO</span>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] ${dark ? "bg-white text-ink" : "bg-ink text-white"}`}>{t.type}</span>
-                  <span className="rounded-full border-2 border-current px-2.5 py-0.5 text-xs font-extrabold tracking-[0.08em]">{t.exam === "Any" ? "ALL EXAMS" : t.exam.toUpperCase()}</span>
-                </div>
-                <h3 className="mt-1.5 font-display text-[28px] leading-[1.02] font-extrabold tracking-[-0.03em]">{t.title}</h3>
-                <span className="text-sm font-semibold opacity-85">{t.meta}</span>
-
-                {state === "done" && (
-                  <>
-                    <div className="mt-auto flex items-end justify-between gap-3 border-t-2 border-dashed border-ink pt-3">
-                      <span className="flex flex-col">
-                        <span className="text-[11px] font-extrabold tracking-[0.12em]">YOUR SCORE</span>
-                        <span className="font-display text-[40px] leading-none font-extrabold tracking-[-0.05em]">{taken ? taken.score.toFixed(2) : t.score}</span>
-                      </span>
-                      <span className="flex flex-col items-end">
-                        <span className="text-[11px] font-extrabold tracking-[0.12em]">J&amp;K RANK</span>
-                        <span className="font-serif text-[32px] leading-none italic">{taken ? "soon" : t.rank}</span>
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button type="button" onClick={() => openReport(t.title)} className="flex min-h-11 cursor-pointer items-center rounded-full border-[2.5px] border-ink bg-white px-[18px] text-sm font-extrabold text-ink">see report</button>
-                      <Link href={`/exam?test=${encodeURIComponent(t.title)}`} className="flex min-h-11 items-center rounded-full bg-ink px-[18px] text-sm font-extrabold text-lime">{taken ? "take it again" : "retake"}</Link>
-                    </div>
-                  </>
-                )}
-                {state === "new" && (
-                  <Link href={`/exam?test=${encodeURIComponent(t.title)}`} className="mt-auto flex h-12 items-center gap-2.5 self-start rounded-full bg-ink pr-1.5 pl-[18px] font-display text-[17px] font-extrabold text-lime">
-                    start <ArrowCircle size={36} bg="#D4FF3F" color="#0B0B0F" />
-                  </Link>
-                )}
-                {state === "pro" && (
-                  <Link href={`/checkout?plan=pack&exam=${encodeURIComponent(t.exam)}`} className="mt-auto flex min-h-[46px] items-center gap-2 self-start rounded-full border-[2.5px] border-current px-[18px] text-sm font-extrabold">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-                    unlock with Pro or the {t.exam} pack
-                  </Link>
-                )}
-              </article>
-            );
-          })}
+          {tests.map((t) => <MockCard key={t.id} t={t} freePerMonth={data!.freeFullPerMonth} onReport={() => openReport(t.id)} />)}
         </div>
-        {tests.length === 0 && <p className="mt-2.5 font-serif text-[28px] italic">nothing here yet. new mocks drop every week.</p>}
-        {noOwnMock && tests.length > 0 && <p className="mt-5 font-serif text-[28px] italic">no {exam} full mock yet. these ones work for every exam.</p>}
+        {data && tests.length === 0 && <p className="mt-2.5 font-serif text-[28px] italic">nothing here yet. new mocks are added as they&apos;re checked.</p>}
+        {data && noOwnMock && tests.length > 0 && <p className="mt-5 font-serif text-[28px] italic">no {exam} mock of its own yet. these ones work for every exam.</p>}
       </section>
 
       <section aria-labelledby="weak-spot-promo" className="border-y-[3px] border-ink bg-orange">
@@ -227,16 +192,16 @@ function Mocks({ examParam }: { examParam: string | null }) {
               just like the <span className="font-serif font-normal tracking-[-0.01em] text-lime italic">real hall.</span>
             </h2>
             <p className="max-w-[440px] text-[17px] leading-[1.55] text-zinc-300">Question palette, mark for review, section switching and a countdown that doesn't stop. Practise the exam-day routine, not just the questions.</p>
-            <Link href="/exam" className="flex h-14 items-center gap-3 self-start rounded-full bg-lime pr-[7px] pl-[22px] font-display text-[19px] font-extrabold text-ink">
-              try the exam screen <ArrowCircle size={42} />
-            </Link>
+            <a href="#pick" onClick={(e) => { e.preventDefault(); showSection("pick"); }} className="flex h-14 items-center gap-3 self-start rounded-full bg-lime pr-[7px] pl-[22px] font-display text-[19px] font-extrabold text-ink">
+              pick a mock to try it <ArrowCircle size={42} />
+            </a>
             <div className="mt-2 flex flex-wrap gap-3.5 text-sm font-bold">
               {[["bg-lime border-white", "answered"], ["bg-lilac border-white", "marked"], ["bg-pink border-white", "skipped"], ["bg-transparent border-zinc-500", "not visited"]].map(([cls, label]) => (
                 <span key={label} className="flex items-center gap-2"><span className={`size-[18px] rounded-md border-2 ${cls}`} />{label}</span>
               ))}
             </div>
           </div>
-          <Link href="/exam" aria-label="Preview of the exam screen. Open it." className="flex min-w-0 flex-[1_1_520px] rotate-1 flex-wrap gap-5 rounded-[34px] border-[3px] border-white bg-cream p-[22px] text-ink shadow-[8px_8px_0_#2F5BFF] transition-transform hover:rotate-0">
+          <div role="img" aria-label="Preview of the exam screen: a question, its options, and the question palette." className="flex min-w-0 flex-[1_1_520px] rotate-1 flex-wrap gap-5 rounded-[34px] border-[3px] border-white bg-cream p-[22px] text-ink shadow-[8px_8px_0_#2F5BFF]">
             <div className="flex min-w-0 flex-[1_1_260px] flex-col gap-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-extrabold">General Awareness · Q19</span>
@@ -255,47 +220,167 @@ function Mocks({ examParam }: { examParam: string | null }) {
             </div>
             <div className="flex min-w-0 flex-[0_1_220px] flex-col gap-2.5">
               <span className="text-sm font-extrabold">Question palette</span>
-              <div className="grid grid-cols-5 gap-1.5" role="img" aria-label="Question palette: 15 answered, 2 marked, 1 skipped, current question 19">
+              <div className="grid grid-cols-5 gap-1.5" aria-hidden="true">
                 {Array.from({ length: 40 }, (_, i) => i + 1).map((n) => (
                   <span key={n} className={`flex h-8 items-center justify-center rounded-lg border-2 text-xs font-extrabold ${paletteClass(n)}`}>{n}</span>
                 ))}
               </div>
             </div>
-          </Link>
+          </div>
         </div>
       </section>
 
       <section id="report" className="page-wrap scroll-mt-4 py-[90px]">
         <h2 className="mb-2.5 font-serif text-[clamp(48px,6.5vw,96px)] leading-[0.95] font-normal italic">after every mock</h2>
-        <p className="mb-[34px] text-lg font-extrabold" aria-live="polite">Report: {report.title}</p>
-        <div className="flex flex-wrap gap-5">
-          <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1.5 rounded-[32px] border-[3px] border-ink bg-lime p-[26px] shadow-hard">
-            <span className="text-xs font-extrabold tracking-[0.14em]">SCORE</span>
-            <span className="font-display text-8xl leading-[0.85] font-extrabold tracking-[-0.07em]">{mine ? mine.score.toFixed(2) : report.score}</span>
-            <span className="font-serif text-[26px] italic">{mine ? `out of ${mine.right + mine.wrong + mine.skipped}` : report.score ? `${report.rank} across J&K` : "not taken yet"}</span>
-          </div>
-          <div className="flex min-w-0 flex-[1_1_240px] -rotate-[1.5deg] flex-col gap-1.5 rounded-[32px] border-[3px] border-ink bg-pink p-[26px] shadow-hard">
-            <span className="text-xs font-extrabold tracking-[0.14em]">LOST TO NEGATIVE MARKING</span>
-            <span className="font-display text-8xl leading-[0.85] font-extrabold tracking-[-0.07em]">{mine ? `−${(mine.wrong * 0.25).toFixed(2)}` : fullReport ? "−3.25" : "[−N]"}</span>
-            <span className="text-[15px] font-semibold">{mine ? `${mine.wrong} went wrong. Skip when unsure.` : fullReport ? "13 guesses went wrong. Skip when unsure." : "Skip when unsure."}</span>
-          </div>
-          <div className="flex min-w-0 flex-[2_1_420px] flex-col gap-3.5 rounded-[32px] border-[3px] border-ink bg-white p-[26px] shadow-hard">
-            <span className="text-xs font-extrabold tracking-[0.14em]">SECTION BY SECTION</span>
-            {bars.map((s) => (
-              <div key={s.name} className="flex items-center gap-3">
-                <span className="w-[150px] text-[15px] font-bold">{s.name}</span>
-                <span className="block h-4 flex-1 overflow-hidden rounded-full border-2 border-ink">
-                  <span className="block h-full" style={{ width: `${s.v}%`, background: s.c }} />
+        {!report || !mine ? (
+          <p className="max-w-[640px] text-lg font-semibold">
+            Take any mock and your report lands here: the score, the marks lost to negative marking, and how you did section by section. Then review every answer.
+          </p>
+        ) : (
+          <>
+            <p className="mb-[34px] text-lg font-extrabold" aria-live="polite">Report: {report.title}</p>
+            <div className="flex flex-wrap gap-5">
+              <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1.5 rounded-[32px] border-[3px] border-ink bg-lime p-[26px] shadow-hard">
+                <span className="text-xs font-extrabold tracking-[0.14em]">SCORE</span>
+                <span className="font-display text-8xl leading-[0.85] font-extrabold tracking-[-0.07em]">{marks(mine.score)}</span>
+                <span className="font-serif text-[26px] italic">
+                  out of {report.questions}{mine.rank ? ` · #${mine.rank.rank} of ${mine.rank.of}${mine.retaken ? " on your first try" : ""}` : ""}
                 </span>
-                <span className="w-12 text-right font-display text-lg font-extrabold">{s.v}%</span>
               </div>
-            ))}
-          </div>
-        </div>
-        <p className="mt-[18px] text-[13px] text-zinc-600">{mine ? "From your last attempt in this browser. All-J&K ranks arrive with accounts." : "Scores, ranks and section figures above are sample data for the design."}</p>
+              <div className="flex min-w-0 flex-[1_1_240px] -rotate-[1.5deg] flex-col gap-1.5 rounded-[32px] border-[3px] border-ink bg-pink p-[26px] shadow-hard">
+                <span className="text-xs font-extrabold tracking-[0.14em]">LOST TO NEGATIVE MARKING</span>
+                <span className="font-display text-8xl leading-[0.85] font-extrabold tracking-[-0.07em]">{mine.wrong ? `−${marks(mine.wrong * data!.negative)}` : "0"}</span>
+                <span className="text-[15px] font-semibold">{mine.wrong ? `${mine.wrong} ${mine.wrong === 1 ? "guess" : "guesses"} went wrong. Skip when unsure.` : "No wrong answers. Clean."}</span>
+              </div>
+              <div className="flex min-w-0 flex-[2_1_420px] flex-col gap-3.5 rounded-[32px] border-[3px] border-ink bg-white p-[26px] shadow-hard">
+                <span className="text-xs font-extrabold tracking-[0.14em]">SECTION BY SECTION</span>
+                {mine.sections.map((sec, i) => {
+                  const v = sec.of ? Math.round((sec.right / sec.of) * 100) : 0;
+                  return (
+                    <div key={sec.label} className="flex items-center gap-3">
+                      <span className="w-[150px] text-[15px] font-bold">{sec.label}</span>
+                      <span className="block h-4 flex-1 overflow-hidden rounded-full border-2 border-ink">
+                        <span className="block h-full" style={{ width: `${v}%`, background: SECTION_COLORS[i % SECTION_COLORS.length] }} />
+                      </span>
+                      <span className="w-12 text-right font-display text-lg font-extrabold">{v}%</span>
+                    </div>
+                  );
+                })}
+                <Link href={`/exam?sitting=${mine.attemptId}`} className="mt-1 flex min-h-11 items-center self-start rounded-full bg-ink px-[18px] text-sm font-extrabold text-lime">review every answer</Link>
+              </div>
+            </div>
+            <p className="mt-[18px] text-[13px] text-zinc-600">
+              From your latest sitting of this mock. Ranks count everyone&apos;s first sitting, so retakes don&apos;t move them.
+            </p>
+          </>
+        )}
       </section>
 
       <SiteFooter />
     </div>
+  );
+}
+
+function LiveCard({ live, loading, busy, paid, onReserve }: { live: Live | null; loading: boolean; busy: boolean; paid: boolean; onReserve: (l: Live) => void }) {
+  const until = useUntil(live?.opensAt ?? new Date(0).toISOString());
+  const CARD = "flex -rotate-2 flex-col gap-3.5 rounded-[34px] bg-ink px-6 pt-7 pb-6 text-white shadow-[7px_7px_0_#FF8AD1]";
+  if (!live) {
+    return (
+      <div className={CARD} aria-busy={loading}>
+        <span className="text-xs font-extrabold tracking-[0.14em] text-lime">ALL-J&amp;K LIVE MOCK</span>
+        <h2 className="font-display text-[44px] leading-none font-extrabold tracking-[-0.05em]">every sunday</h2>
+        <span className="text-[15px] text-zinc-300">{loading ? "…" : "The next live paper is being set. Check back soon."}</span>
+      </div>
+    );
+  }
+  const opens = new Date(live.opensAt);
+  const when = opens.toLocaleString("en-IN", { weekday: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  const open = live.state === "open" || (live.state === "upcoming" && until.past);
+  const canSit = live.reserved || paid;
+  return (
+    <div className={CARD}>
+      <span className="flex items-center gap-2 self-end rounded-full bg-pink px-[11px] py-1.5 text-[11px] font-extrabold tracking-[0.14em] text-ink">
+        <span className="anim-pulse block size-2 rounded-full bg-ink" />
+        {open ? "LIVE NOW" : `${live.seats} ${live.seats === 1 ? "SEAT" : "SEATS"} RESERVED`}
+      </span>
+      <span className="text-xs font-extrabold tracking-[0.14em] text-lime">ALL-J&amp;K LIVE MOCK</span>
+      <h2 className="font-display text-[44px] leading-none font-extrabold tracking-[-0.05em]">{open ? "it's on" : "this sunday"}</h2>
+      <span className="text-[15px] text-zinc-300">Same paper, same time, for everyone across J&amp;K. One live rank list. Opens {when} IST.</span>
+      {!open && <Countdown at={live.opensAt} />}
+      {open && canSit ? (
+        <Link href={`/exam?id=${encodeURIComponent(live.id)}`} className="mt-1 flex h-14 items-center justify-between rounded-full bg-lime pr-[7px] pl-[22px] font-display text-[19px] font-extrabold text-ink">
+          start the live mock <ArrowCircle size={42} />
+        </Link>
+      ) : paid && !open ? (
+        <span className="mt-1 text-sm font-bold text-zinc-300">Your plan includes it: no seat needed. Just show up.</span>
+      ) : (
+        <button type="button" aria-pressed={live.reserved} disabled={busy} onClick={() => onReserve(live)} className="mt-1 flex h-14 cursor-pointer items-center justify-between rounded-full bg-lime pr-[7px] pl-[22px] font-display text-[19px] font-extrabold text-ink disabled:opacity-60">
+          {live.reserved ? "seat reserved ✓" : open ? "grab a seat and start" : "reserve my seat"} <ArrowCircle size={42} />
+        </button>
+      )}
+      {live.reserved && !open && <span className="text-xs font-bold text-zinc-400">Tap again to give your seat back.</span>}
+    </div>
+  );
+}
+
+function MockCard({ t, freePerMonth, onReport }: { t: Mock; freePerMonth: number; onReport: () => void }) {
+  const dark = t.type === "pyq";
+  const r = t.result;
+  const href = `/exam?id=${encodeURIComponent(t.id)}`;
+  return (
+    <article className="relative flex min-h-[290px] flex-col gap-2 rounded-[30px] border-[3px] border-ink p-6 shadow-hard" style={{ background: TYPE_BG[t.type] ?? "#FFFFFF", color: dark ? "#FFFFFF" : "#0B0B0F" }}>
+      {t.state === "pro" && (
+        <span className="absolute -top-3.5 right-[18px] rotate-6 rounded-full border-[3px] border-ink bg-lime px-3 py-[3px] font-display text-[15px] font-extrabold text-ink">PRO</span>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold tracking-[0.08em] ${dark ? "bg-white text-ink" : "bg-ink text-white"}`}>{TYPE_NAME[t.type] ?? t.type}</span>
+        <span className="rounded-full border-2 border-current px-2.5 py-0.5 text-xs font-extrabold tracking-[0.08em]">{t.exam === "Any" ? "ALL EXAMS" : t.exam.toUpperCase()}</span>
+      </div>
+      <h3 className="mt-1.5 font-display text-[28px] leading-[1.02] font-extrabold tracking-[-0.03em]">{t.title}</h3>
+      <span className="text-sm font-semibold opacity-85">{t.meta}</span>
+
+      {t.state === "open" && (
+        <Link href={href} className="mt-auto flex h-12 items-center gap-2.5 self-start rounded-full bg-ink pr-1.5 pl-[18px] font-display text-[17px] font-extrabold text-lime">
+          carry on{t.secondsLeft !== null ? ` · ${Math.ceil(t.secondsLeft / 60)} min left` : ""} <ArrowCircle size={36} bg="#D4FF3F" color="#0B0B0F" />
+        </Link>
+      )}
+      {t.state === "done" && r && (
+        <>
+          <div className="mt-auto flex items-end justify-between gap-3 border-t-2 border-dashed border-current pt-3">
+            <span className="flex flex-col">
+              <span className="text-[11px] font-extrabold tracking-[0.12em]">YOUR SCORE</span>
+              <span className="font-display text-[40px] leading-none font-extrabold tracking-[-0.05em]">{marks(r.score)}<span className="text-lg">/{t.questions}</span></span>
+            </span>
+            {r.rank && (
+              <span className="flex flex-col items-end">
+                <span className="text-[11px] font-extrabold tracking-[0.12em]">{r.retaken ? "FIRST-TRY RANK" : "J&K RANK"}</span>
+                <span className="font-serif text-[32px] leading-none italic">#{r.rank.rank}<span className="text-base not-italic"> of {r.rank.of}</span></span>
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={onReport} className="flex min-h-11 cursor-pointer items-center rounded-full border-[2.5px] border-ink bg-white px-[18px] text-sm font-extrabold text-ink">see report</button>
+            {t.startable && <Link href={href} className={`flex min-h-11 items-center rounded-full px-[18px] text-sm font-extrabold ${dark ? "bg-white text-ink" : "bg-ink text-lime"}`}>take it again</Link>}
+          </div>
+        </>
+      )}
+      {t.state === "new" && (
+        <Link href={href} className="mt-auto flex h-12 items-center gap-2.5 self-start rounded-full bg-ink pr-1.5 pl-[18px] font-display text-[17px] font-extrabold text-lime">
+          start · {t.minutes} min <ArrowCircle size={36} bg="#D4FF3F" color="#0B0B0F" />
+        </Link>
+      )}
+      {t.state === "pro" && (
+        <Link href={t.exam === "Any" ? "/pricing" : `/checkout?plan=pack&exam=${encodeURIComponent(t.exam)}`} className="mt-auto flex min-h-[46px] items-center gap-2 self-start rounded-full border-[2.5px] border-current px-[18px] text-sm font-extrabold">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+          {t.exam === "Any" ? "unlock with Pro" : `unlock with Pro or the ${t.exam} pack`}
+        </Link>
+      )}
+      {t.state === "limit" && (
+        <div className="mt-auto flex flex-col gap-2">
+          <span className="text-sm font-bold">The free plan includes {freePerMonth} full {freePerMonth === 1 ? "mock" : "mocks"} a month, and this month&apos;s is used.</span>
+          <Link href="/pricing" className="flex min-h-11 items-center self-start rounded-full border-[2.5px] border-current px-[18px] text-sm font-extrabold">see Pro</Link>
+        </div>
+      )}
+    </article>
   );
 }
