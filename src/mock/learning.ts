@@ -208,3 +208,10 @@ export const NOTIFICATIONS = [
   { id: "n3", icon: "quote" as IconName, title: "Slang of the day: keen", body: "The Aussie way to say 'up for it'.", when: "8h", tone: "au" },
   { id: "n4", icon: "star" as IconName, title: "Badge unlocked: Mic drop", body: "A perfect speaking score. Mic: dropped.", when: "Oct 30", tone: "aura" },
 ];
+
+/** Older notifications, shown only on the full notifications page. */
+export const OLDER_NOTIFICATIONS: typeof NOTIFICATIONS = [
+  { id: "n5", icon: "book" as IconName, title: "New unit unlocked", body: "American English, unit 5: Small talk at work.", when: "Oct 28", tone: "us" },
+  { id: "n6", icon: "progress" as IconName, title: "Your week in English", body: "64 minutes, 38 new words, 5 days practised.", when: "Oct 27", tone: "aura" },
+  { id: "n7", icon: "chat" as IconName, title: "A new conversation to try", body: "Ordering at a London pub. Mind the round.", when: "Oct 24", tone: "uk" },
+];

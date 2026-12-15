@@ -254,7 +254,7 @@ export function Revision() {
       </Link>
       <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="display text-[clamp(44px,6vw,80px)]">Revision</h1>
+          <h1 className="display text-[clamp(36px,8.5vw,80px)]">Revision</h1>
           <p className="mt-2 max-w-[54ch] text-[17px] text-night/75">Made from the words, sounds and patterns you got wrong. A few minutes most days beats an hour once a week.</p>
         </div>
         {!fresh && <DemoTag className="self-start sm:self-end" />}

@@ -100,11 +100,11 @@ export function Plans({ current, onChoosePlus, signedIn = false }: { current?: "
                 You're on Plus
               </Button>
             ) : onChoosePlus ? (
-              <Button variant="accent" size="lg" block onClick={onChoosePlus} className="bg-au text-night [--ledge:#6B4800]">
+              <Button variant="accent" size="lg" block onClick={onChoosePlus} data-accent="au">
                 Try Plus free for 7 days
               </Button>
             ) : (
-              <ButtonLink href="/join?plan=plus" size="lg" block className="bg-au text-night [--ledge:#6B4800]">
+              <ButtonLink href="/join?plan=plus" variant="accent" size="lg" block data-accent="au">
                 Try Plus free for 7 days
               </ButtonLink>
             )}

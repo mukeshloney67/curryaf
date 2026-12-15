@@ -159,7 +159,7 @@ function Flashcard({ word, accent }: { word: Word; accent: AccentId }) {
 
 /* ── Completion ────────────────────────────────────────────────────────── */
 
-function Complete({ lesson, unit, correct, total, secs }: { lesson: Lesson; unit: Unit; correct: number; total: number; secs: number }) {
+export function Complete({ lesson, unit, correct, total, secs, as: H = "h1" }: { lesson: Lesson; unit: Unit; correct: number; total: number; secs: number; as?: "h1" | "h2" | "h3" }) {
   const reduce = useReducedMotion();
   const s = useProto();
   const [aura, setAura] = useState(0);
@@ -199,7 +199,7 @@ function Complete({ lesson, unit, correct, total, secs }: { lesson: Lesson; unit
       </motion.div>
       <div>
         <p className="voice text-[clamp(30px,4vw,44px)] leading-tight text-accent-deep">{PRAISE[lesson.accent][0]}</p>
-        <h1 className="display mt-1 text-[clamp(40px,6vw,72px)]">Lesson complete</h1>
+        <H className="display mt-1 text-[clamp(40px,6vw,72px)]">Lesson complete</H>
         <p className="mt-2 text-[17px] text-night/75">{lesson.title}</p>
       </div>
       <div className="grid w-full max-w-[520px] grid-cols-3 gap-3" aria-live="polite">

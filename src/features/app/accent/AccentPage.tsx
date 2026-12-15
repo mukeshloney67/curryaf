@@ -222,7 +222,7 @@ export function RoadmapPage({ id }: { id: AccentId }) {
       <Link href={A.href} className="inline-flex min-h-10 items-center gap-1.5 text-[15px] font-semibold text-mute hover:text-night">
         <Icon name="arrowLeft" size={18} /> {A.long}
       </Link>
-      <h1 className={`voice mt-3 leading-[0.95] ${id === "us" ? "text-[clamp(48px,7vw,88px)] uppercase" : id === "au" ? "text-[clamp(36px,5vw,64px)]" : "text-[clamp(44px,6vw,80px)]"}`}>Your roadmap</h1>
+      <h1 className={`voice mt-3 leading-[0.95] ${id === "us" ? "text-[clamp(48px,7vw,88px)] uppercase" : id === "au" ? "text-[clamp(36px,5vw,64px)]" : "text-[clamp(36px,8.5vw,80px)]"}`}>Your roadmap</h1>
       <p className="mt-3 max-w-[52ch] text-[17px] text-night/75">{LEGEND[id]} Finish a unit&apos;s checkpoint to open the next.</p>
       <div className="mt-10 max-w-[760px]">
         <Roadmap units={units} accent={id} />

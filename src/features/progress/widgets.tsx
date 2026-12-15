@@ -32,7 +32,7 @@ export function Medal({ badge, size = 72, locked }: { badge: Badge; size?: numbe
         <circle cx="50" cy="50" r="33" fill="none" stroke={isLocked ? "#D7D3E4" : t.ring} strokeWidth="3" strokeDasharray="3 5" />
       </svg>
       <span className="relative" style={{ color: isLocked ? "#A39DBA" : t.fg }}>
-        <Icon name={isLocked ? "lock" : badge.icon} size={Math.round(size * 0.36)} filled={!isLocked && ["star", "flame", "aura"].includes(badge.icon)} />
+        <Icon name={isLocked && !badge.progress ? "lock" : badge.icon} size={Math.round(size * 0.36)} filled={!isLocked && ["star", "flame", "aura"].includes(badge.icon)} />
       </span>
     </span>
   );

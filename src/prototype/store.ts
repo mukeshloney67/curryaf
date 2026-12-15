@@ -151,7 +151,7 @@ export function toggleSaved(id: string) {
 
 /** Pretend sign-in as the demo learner. `fresh` starts with no history (first-time experience). */
 export function signInDemo(opts: { fresh?: boolean; name?: string } = {}) {
-  setProto({ signedIn: true, fresh: !!opts.fresh, daily: null, name: opts.name?.trim() || DEFAULT_STATE.name });
+  setProto({ signedIn: true, fresh: !!opts.fresh, daily: null, saved: opts.fresh ? [] : DEFAULT_STATE.saved, name: opts.name?.trim() || DEFAULT_STATE.name });
 }
 
 export function signOutDemo() {

@@ -162,7 +162,7 @@ export function NotificationList({ list, unread }: { list: typeof NOTIFICATIONS;
   );
 }
 
-function Avatar({ size = 40 }: { size?: number }) {
+export function Avatar({ size = 40 }: { size?: number }) {
   const s = useProto();
   return (
     <span className="relative inline-flex shrink-0 items-center justify-center rounded-full bg-aura font-bold text-white" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">

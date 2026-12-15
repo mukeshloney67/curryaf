@@ -13,7 +13,7 @@ import { Button, IconButton, ProgressBar } from "@/design/ui";
 import { STAGES, unitsFor } from "@/mock/learning";
 import { setProto, useProto, type Goal, type Level } from "@/prototype/store";
 
-const GOALS: { id: Goal; label: string; aim: string; icon: IconName }[] = [
+export const GOALS: { id: Goal; label: string; aim: string; icon: IconName }[] = [
   { id: "confidence", label: "Speak with confidence", aim: "speaking with confidence", icon: "mic" },
   { id: "pronunciation", label: "Improve my pronunciation", aim: "your pronunciation", icon: "wave" },
   { id: "natives", label: "Understand native speakers", aim: "understanding native speakers", icon: "headphones" },
@@ -24,7 +24,7 @@ const GOALS: { id: Goal; label: string; aim: string; icon: IconName }[] = [
   { id: "fun", label: "Just for fun", aim: "having fun with English", icon: "heart" },
 ];
 
-const LEVELS: { id: Level; label: string; desc: string; bars: number; stage: number }[] = [
+export const LEVELS: { id: Level; label: string; desc: string; bars: number; stage: number }[] = [
   { id: "beginner", label: "Beginner", desc: "I know a few words and phrases.", bars: 1, stage: 0 },
   { id: "elementary", label: "Elementary", desc: "I can handle simple, slow chats.", bars: 2, stage: 1 },
   { id: "intermediate", label: "Intermediate", desc: "I get by in most everyday situations.", bars: 3, stage: 2 },
@@ -33,7 +33,7 @@ const LEVELS: { id: Level; label: string; desc: string; bars: number; stage: num
   { id: "unsure", label: "Not sure", desc: "Start me with a 2-minute placement check.", bars: 0, stage: 0 },
 ];
 
-const MINUTES: { m: 5 | 10 | 15 | 30; label: string; desc: string }[] = [
+export const MINUTES: { m: 5 | 10 | 15 | 30; label: string; desc: string }[] = [
   { m: 5, label: "Casual", desc: "A word, a phrase, done." },
   { m: 10, label: "Regular", desc: "The sweet spot for most people." },
   { m: 15, label: "Serious", desc: "A full lesson plus practice." },
