@@ -112,7 +112,7 @@ export function unitsFor(accent: AccentId, fresh = false): Unit[] {
         minutes: kind === "check" ? 8 : kind === "chat" ? 6 : 4 + (li % 3),
         aura: kind === "check" ? 60 : kind === "chat" ? 35 : 20,
         status,
-        plus: (ui === 3 || ui === 4) && li === 8,
+        plus: ui === 4 && (li === 6 || li === 8),
         stars: status === "done" ? 1 + ((i * 7) % 3) : 0,
       };
     });

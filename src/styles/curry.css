@@ -203,28 +203,42 @@ body {
   font-weight: 400;
   letter-spacing: -0.01em;
 }
-/* .voice follows whichever accent world it sits in. */
-[data-accent="uk"] .voice,
-.voice[data-accent="uk"] {
-  font-family: var(--font-uk);
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.015em;
+/* .voice follows the nearest accent world it sits in. Custom properties inherit from the closest
+   [data-accent] ancestor, so nested worlds (a UK card inside an AU page) pick the right face. */
+[data-accent="uk"] {
+  --voice-family: var(--font-uk);
+  --voice-style: italic;
+  --voice-weight: 400;
+  --voice-opsz: normal;
+  --voice-track: -0.015em;
 }
-[data-accent="us"] .voice,
-.voice[data-accent="us"] {
-  font-family: var(--font-us);
-  font-style: normal;
-  font-weight: 800;
-  font-variation-settings: "opsz" 72;
-  letter-spacing: -0.005em;
+[data-accent="us"] {
+  --voice-family: var(--font-us);
+  --voice-style: normal;
+  --voice-weight: 800;
+  --voice-opsz: "opsz" 72;
+  --voice-track: -0.005em;
 }
-[data-accent="au"] .voice,
-.voice[data-accent="au"] {
-  font-family: var(--font-au);
-  font-style: normal;
-  font-weight: 400;
-  letter-spacing: -0.01em;
+[data-accent="au"] {
+  --voice-family: var(--font-au);
+  --voice-style: normal;
+  --voice-weight: 400;
+  --voice-opsz: normal;
+  --voice-track: -0.01em;
+}
+[data-accent="all"] {
+  --voice-family: var(--font-brand);
+  --voice-style: normal;
+  --voice-weight: 800;
+  --voice-opsz: normal;
+  --voice-track: -0.02em;
+}
+.voice {
+  font-family: var(--voice-family, var(--font-brand));
+  font-style: var(--voice-style, normal);
+  font-weight: var(--voice-weight, 800);
+  font-variation-settings: var(--voice-opsz, normal);
+  letter-spacing: var(--voice-track, -0.02em);
 }
 
 @utility tabular {
