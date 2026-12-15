@@ -1,0 +1,348 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   CurryAF design system · "One language, three inks"
+   Tokens live here. Every redesigned screen sits inside .site-root.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@theme {
+  /* Neutrals */
+  --color-night: #17132b;
+  --color-night-soft: #2b2647;
+  --color-paper: #f6f4fb;
+  --color-snow: #ffffff;
+  --color-mute: #5f5979;
+  --color-faint: #a39dba;
+  --color-line: #e4e0ee;
+  --color-mist: #eceaf4;
+
+  /* British · pillar-box red */
+  --color-uk: #da3224;
+  --color-uk-tint: #fdebe7;
+  --color-uk-soft: #f7c6bd;
+  --color-uk-deep: #861a10;
+
+  /* American · cobalt */
+  --color-us: #2d4ef5;
+  --color-us-tint: #e8edff;
+  --color-us-soft: #c2cdff;
+  --color-us-deep: #14238f;
+
+  /* Australian · wattle gold, with eucalyptus for illustration */
+  --color-au: #ffbe0b;
+  --color-au-tint: #fff4d1;
+  --color-au-soft: #ffe08a;
+  --color-au-deep: #6b4800;
+  --color-gum: #1e8466;
+
+  /* Rewards and meaning */
+  --color-aura: #7c5cff;
+  --color-aura-tint: #eeeaff;
+  --color-aura-deep: #4a2dc4;
+  --color-flame: #ff6a1a;
+  --color-flame-tint: #ffecdf;
+  --color-good: #0b8f5c;
+  --color-good-tint: #dcf4e9;
+  --color-bad: #cc2457;
+  --color-bad-tint: #fce6ed;
+  --color-warn: #b86e00;
+  --color-warn-tint: #fff1d9;
+
+  /* Radii: chips < controls < cards < panels < stages */
+  --radius-chip: 12px;
+  --radius-control: 16px;
+  --radius-card: 24px;
+  --radius-panel: 32px;
+  --radius-stage: 44px;
+
+  /* Depth */
+  --shadow-lift: 0 1px 0 rgb(23 19 43 / 0.04), 0 18px 40px -20px rgb(23 19 43 / 0.35);
+  --shadow-float: 0 2px 0 rgb(23 19 43 / 0.05), 0 30px 60px -24px rgb(23 19 43 / 0.45);
+  --shadow-ledge: 0 5px 0 0 var(--ledge, #17132b);
+  --shadow-ledge-sm: 0 3px 0 0 var(--ledge, #17132b);
+
+  /* Motion */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --breakpoint-xs: 400px;
+
+  --animate-bob: cf-bob 4.5s ease-in-out infinite;
+  --animate-shimmer: cf-shimmer 1.4s linear infinite;
+  --animate-typing: cf-typing 1.2s ease-in-out infinite;
+  --animate-ring: cf-ring 1.8s var(--ease-out-expo) infinite;
+  --animate-spin-slow: cf-spin 24s linear infinite;
+  --animate-marquee: cf-marquee 40s linear infinite;
+}
+
+/* Font families point at next/font variables, so they resolve at runtime. */
+@theme inline {
+  --font-brand: var(--font-anybody), ui-sans-serif, system-ui, sans-serif;
+  --font-text: var(--font-lexend), ui-sans-serif, system-ui, sans-serif;
+  --font-uk: var(--font-caslon), Georgia, "Times New Roman", serif;
+  --font-us: var(--font-shoulders), "Arial Narrow", Impact, sans-serif;
+  --font-au: var(--font-shrikhand), "Arial Rounded MT Bold", ui-rounded, sans-serif;
+
+  /* The live accent. Set by [data-accent] on any wrapper. */
+  --color-accent: var(--accent);
+  --color-accent-tint: var(--accent-tint);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-deep: var(--accent-deep);
+  --color-on-accent: var(--on-accent);
+}
+
+/* ── Accent worlds ─────────────────────────────────────────────────────────── */
+.site-root,
+[data-accent="all"] {
+  --accent: #17132b;
+  --accent-tint: #f6f4fb;
+  --accent-soft: #e4e0ee;
+  --accent-deep: #17132b;
+  --on-accent: #ffffff;
+  --primary-ledge: #7c5cff;
+}
+[data-accent="uk"] {
+  --accent: #da3224;
+  --accent-tint: #fdebe7;
+  --accent-soft: #f7c6bd;
+  --accent-deep: #861a10;
+  --on-accent: #ffffff;
+  --primary-ledge: #da3224;
+}
+[data-accent="us"] {
+  --accent: #2d4ef5;
+  --accent-tint: #e8edff;
+  --accent-soft: #c2cdff;
+  --accent-deep: #14238f;
+  --on-accent: #ffffff;
+  --primary-ledge: #2d4ef5;
+}
+[data-accent="au"] {
+  --accent: #ffbe0b;
+  --accent-tint: #fff4d1;
+  --accent-soft: #ffe08a;
+  --accent-deep: #6b4800;
+  --on-accent: #17132b;
+  --primary-ledge: #ffbe0b;
+}
+
+/* ── Base ──────────────────────────────────────────────────────────────────── */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-night);
+  font-family: var(--font-text);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+.site-root {
+  min-height: 100dvh;
+  font-family: var(--font-text);
+  color: var(--color-night);
+  font-feature-settings: "ss01";
+}
+.site-root ::selection {
+  background: var(--accent-soft, #e4e0ee);
+  color: #17132b;
+}
+.site-root :focus-visible {
+  outline: 3px solid var(--color-aura);
+  outline-offset: 3px;
+}
+.site-root [data-accent] :focus-visible {
+  outline-color: var(--accent-deep);
+}
+.site-root button {
+  cursor: pointer;
+}
+.site-root button:disabled {
+  cursor: default;
+}
+
+/* ── Typography helpers ────────────────────────────────────────────────────── */
+
+/* The CurryAF voice: Anybody, heavy and stretched wide. */
+@utility display {
+  font-family: var(--font-brand);
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.035em;
+  line-height: 0.92;
+}
+@utility display-tight {
+  font-family: var(--font-brand);
+  font-weight: 800;
+  font-stretch: 100%;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+@utility stretch-wide {
+  font-stretch: 150%;
+}
+@utility stretch-narrow {
+  font-stretch: 62%;
+}
+
+/* Each accent speaks in its own typeface. */
+@utility voice-uk {
+  font-family: var(--font-uk);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+@utility voice-us {
+  font-family: var(--font-us);
+  font-weight: 800;
+  font-variation-settings: "opsz" 72;
+  letter-spacing: -0.005em;
+}
+@utility voice-au {
+  font-family: var(--font-au);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+/* .voice follows whichever accent world it sits in. */
+[data-accent="uk"] .voice,
+.voice[data-accent="uk"] {
+  font-family: var(--font-uk);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+[data-accent="us"] .voice,
+.voice[data-accent="us"] {
+  font-family: var(--font-us);
+  font-style: normal;
+  font-weight: 800;
+  font-variation-settings: "opsz" 72;
+  letter-spacing: -0.005em;
+}
+[data-accent="au"] .voice,
+.voice[data-accent="au"] {
+  font-family: var(--font-au);
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Layout ────────────────────────────────────────────────────────────────── */
+@utility shell {
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4.5vw, 40px);
+}
+@utility shell-wide {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: clamp(16px, 4vw, 48px);
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* ── Texture ───────────────────────────────────────────────────────────────── */
+
+/* Risograph grain. Put on a positioned block; it sits above the fill, below content. */
+@utility grain {
+  position: relative;
+  isolation: isolate;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: 0.28;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.09 0 0 0 0 0.07 0 0 0 0 0.17 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+}
+@utility halftone {
+  background-image: radial-gradient(circle, currentColor 1.1px, transparent 1.6px);
+  background-size: 9px 9px;
+}
+
+/* ── Keyframes ─────────────────────────────────────────────────────────────── */
+@keyframes cf-bob {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-8px) rotate(1.5deg); }
+}
+@keyframes cf-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@keyframes cf-typing {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-38%); }
+}
+@keyframes cf-ring {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(1.9); opacity: 0; }
+}
+@keyframes cf-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes cf-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes cf-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+@keyframes cf-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+@keyframes cf-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translate3d(var(--drift, 0px), 105vh, 0) rotate(var(--turn, 540deg)); opacity: 0; }
+}
+
+.cf-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cf-blink 5.5s infinite;
+}
+.cf-bar {
+  transform-origin: center;
+  animation: cf-bar 0.9s ease-in-out infinite;
+}
+.skeleton {
+  background: linear-gradient(90deg, #eceaf4 25%, #f7f6fb 37%, #eceaf4 63%);
+  background-size: 400% 100%;
+  animation: cf-shimmer 1.4s linear infinite;
+}
+
+/* Reduced motion: from the OS, or from Settings › Reduce motion. */
+@media (prefers-reduced-motion: reduce) {
+  .site-root *,
+  .site-root *::before,
+  .site-root *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+html[data-reduce-motion] .site-root *,
+html[data-reduce-motion] .site-root *::before,
+html[data-reduce-motion] .site-root *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  scroll-behavior: auto !important;
+}

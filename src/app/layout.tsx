@@ -1,50 +1,36 @@
-import type { Metadata } from "next";
-import { Bricolage_Grotesque, Instrument_Serif, Inter } from "next/font/google";
-import { NavTracker } from "@/components/BackLink";
-import MotionPref from "@/components/MotionPref";
-import { Toaster } from "@/components/toast";
+import type { Metadata, Viewport } from "next";
+import { Anybody, Big_Shoulders, Lexend, Libre_Caslon_Text, Shrikhand } from "next/font/google";
 import "./globals.css";
 
-const bricolage = Bricolage_Grotesque({
-  subsets: ["latin"],
-  variable: "--font-bricolage",
-  display: "swap",
-});
-
-const instrument = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-instrument",
-  display: "swap",
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-inter",
-  display: "swap",
-});
+/* The CurryAF voice: wide, heavy, variable width. */
+const anybody = Anybody({ subsets: ["latin"], axes: ["wdth"], variable: "--font-anybody", display: "swap" });
+/* Interface and reading text: Lexend was drawn to make reading easier. */
+const lexend = Lexend({ subsets: ["latin"], variable: "--font-lexend", display: "swap" });
+/* One voice per accent. Caslon for London, Big Shoulders for Chicago signage, Shrikhand for surf posters. */
+const caslon = Libre_Caslon_Text({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-caslon", display: "swap" });
+const shoulders = Big_Shoulders({ subsets: ["latin"], axes: ["opsz"], variable: "--font-shoulders", display: "swap", adjustFontFallback: false });
+const shrikhand = Shrikhand({ subsets: ["latin"], weight: "400", variable: "--font-shrikhand", display: "swap" });
 
 export const metadata: Metadata = {
   title: {
-    default: "CurryAF · crack the JKSSB GK section, daily",
+    default: "CurryAF · Speak English like a local",
     template: "%s · CurryAF",
   },
   description:
-    "Daily current affairs, static GK and J&K GK quizzes built on the real JKSSB pattern. Ten minutes a day. Works on 2G.",
+    "Practise speaking, listening, pronunciation and slang in British, American or Australian English. Ten minutes a day, and it actually feels fun.",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export const viewport: Viewport = {
+  themeColor: "#F6F4FB",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${bricolage.variable} ${instrument.variable} ${inter.variable}`}>
-      <body>
-        {children}
-        <Toaster />
-        <NavTracker />
-        <MotionPref />
-      </body>
+    <html lang="en" className={`${anybody.variable} ${lexend.variable} ${caslon.variable} ${shoulders.variable} ${shrikhand.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }
