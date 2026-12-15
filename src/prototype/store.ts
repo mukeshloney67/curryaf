@@ -27,6 +27,8 @@ export type ProtoState = {
   saved: string[];
   plan: "free" | "plus";
   readNotifications: boolean;
+  /** Daily challenge ids done today. Null means the persona's default. */
+  daily: string[] | null;
   prefs: {
     reduceMotion: boolean;
     sounds: boolean;
@@ -53,6 +55,7 @@ export const DEFAULT_STATE: ProtoState = {
   saved: ["knackered", "arvo", "rain-check", "chuffed", "servo"],
   plan: "free",
   readNotifications: false,
+  daily: null,
   prefs: {
     reduceMotion: false,
     sounds: true,
@@ -148,7 +151,7 @@ export function toggleSaved(id: string) {
 
 /** Pretend sign-in as the demo learner. `fresh` starts with no history (first-time experience). */
 export function signInDemo(opts: { fresh?: boolean; name?: string } = {}) {
-  setProto({ signedIn: true, fresh: !!opts.fresh, name: opts.name?.trim() || DEFAULT_STATE.name });
+  setProto({ signedIn: true, fresh: !!opts.fresh, daily: null, name: opts.name?.trim() || DEFAULT_STATE.name });
 }
 
 export function signOutDemo() {
