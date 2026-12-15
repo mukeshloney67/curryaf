@@ -22,11 +22,18 @@ export default function AboutPage() {
         title="English has more than one right answer"
         sub="Most courses teach one textbook English and treat everything else as a variation. Real life doesn't work like that. People in London, New York and Sydney sound different, use different words and joke differently. CurryAF teaches all three, so you can sound like you belong wherever you're going."
         side={
-          <div className="flex items-end justify-center gap-1 sm:gap-3" aria-hidden="true">
-            {ACCENT_ORDER.map((id, i) => (
-              <Mascot key={id} accent={id} mood={i === 1 ? "grin" : "smile"} size={i === 1 ? 180 : 140} bob />
-            ))}
-          </div>
+          <>
+            <div className="hidden items-end justify-center gap-3 sm:flex" aria-hidden="true">
+              {ACCENT_ORDER.map((id, i) => (
+                <Mascot key={id} accent={id} mood={i === 1 ? "grin" : "smile"} size={i === 1 ? 180 : 140} bob />
+              ))}
+            </div>
+            <div className="flex items-end justify-center gap-1 sm:hidden" aria-hidden="true">
+              {ACCENT_ORDER.map((id, i) => (
+                <Mascot key={id} accent={id} mood={i === 1 ? "grin" : "smile"} size={i === 1 ? 120 : 96} bob />
+              ))}
+            </div>
+          </>
         }
       />
 

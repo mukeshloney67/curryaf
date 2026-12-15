@@ -68,10 +68,10 @@ export function Pronunciation() {
 
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-mute">{item.focus}</p>
-              <h2 className="display text-[clamp(38px,4.4vw,60px)] break-words">{item.word}</h2>
+              <h2 className="display text-[clamp(30px,4.4vw,60px)]">{item.word}</h2>
             </div>
             <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
               <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} className="size-5 accent-[var(--accent)]" />

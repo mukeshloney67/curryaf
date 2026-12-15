@@ -133,9 +133,10 @@ function Chat({ sc }: { sc: Scenario }) {
         <IconButton icon="arrowLeft" label="All conversations" onClick={() => router.push("/practice/conversation")} />
         <Mascot accent={sc.accent} mood={typing ? "talk" : "smile"} size={48} />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">
+          <h1 className="truncate text-[16px] font-semibold">
+            <span className="sr-only">{sc.title}: chat with </span>
             {sc.partner.name} <span className="font-normal text-mute">· {sc.partner.role}</span>
-          </p>
+          </h1>
           <ProgressBar value={turn / sc.turns.length} height={6} className="mt-1.5 max-w-[240px]" label="Conversation progress" />
         </div>
         <button type="button" onClick={() => setHints((h) => !h)} aria-pressed={hints} className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${hints ? "bg-accent-tint text-accent-deep" : "text-mute hover:bg-night/5"}`}>

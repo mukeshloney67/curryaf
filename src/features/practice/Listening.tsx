@@ -123,9 +123,9 @@ export function Listening() {
             </div>
             <h2 className="display-tight mt-3 text-[clamp(28px,3.4vw,40px)]">{clip.title}</h2>
             <p className="text-[15px] text-night/70">{clip.setting}</p>
-            <div className="mt-5 flex items-center gap-4">
+            <div className="mt-5 flex min-w-0 items-center gap-4 overflow-hidden">
               <PlayButton label={clip.title} playing={p.playing} onClick={p.toggle} size={64} />
-              <Waveform seed={clip.id} bars={60} height={56} progress={p.progress} playing={p.playing} onSeek={p.seek} />
+              <Waveform seed={clip.id} bars={44} height={56} progress={p.progress} playing={p.playing} onSeek={p.seek} />
             </div>
             <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
               <Segmented

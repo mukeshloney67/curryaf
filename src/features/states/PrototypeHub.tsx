@@ -153,6 +153,7 @@ export function PrototypeHub() {
                     <li key={x.href}>
                       <Link
                         href={x.href}
+                        prefetch={x.href.startsWith("/this-page") ? false : undefined}
                         onClick={() => {
                           if (x.signedIn && !s.signedIn) signInDemo();
                         }}
