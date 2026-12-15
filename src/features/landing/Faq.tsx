@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useId, useState } from "react";
 import { Icon } from "@/design/icons";
 
-export const FAQS: { q: string; a: string; group: "Learning" | "Accents" | "Account" }[] = [
+export type FaqGroup = "Learning" | "Accents" | "Account" | "Privacy";
+export const FAQS: { q: string; a: string; group: FaqGroup }[] = [
   { group: "Accents", q: "Which accent should I learn?", a: "Pick the one you'll use most: where you want to study, work, travel or the shows you watch. Not sure? Choose 'Explore all three' when you start, and switch any time. Your progress in each accent is saved separately." },
   { group: "Accents", q: "Are these three different languages?", a: "No. It's one language with three popular varieties. Most words and grammar are shared. The differences are in pronunciation, some vocabulary, slang and spelling, which is exactly what CurryAF focuses on." },
   { group: "Learning", q: "What level do I need to be?", a: "Anyone from beginner to advanced. You tell us your level when you start (or say you're not sure), and lessons adapt from there. Beginners start with everyday phrases; advanced learners go straight to fast speech, slang and banter." },
@@ -15,8 +16,19 @@ export const FAQS: { q: string; a: string; group: "Learning" | "Accents" | "Acco
   { group: "Account", q: "Does it work offline?", a: "Downloaded lessons work without a connection, and your progress syncs when you're back online." },
 ];
 
-export function FaqList({ items = FAQS }: { items?: typeof FAQS }) {
-  const [open, setOpen] = useState<number | null>(0);
+/** Extra answers shown only on the FAQ page. */
+export const MORE_FAQS: typeof FAQS = [
+  { group: "Accents", q: "Can I switch accents or learn more than one?", a: "Yes. Switch from the accent bar at the top of the app (or the Accents button on your phone). Each accent keeps its own path, so nothing is lost when you hop between them." },
+  { group: "Accents", q: "Which British, American or Australian accent do you teach?", a: "Widely understood, modern versions of each: the kind you hear on national TV, in cities and from younger speakers. Lessons point out common regional differences, so you'll recognise them when you hear them." },
+  { group: "Learning", q: "Do I need headphones or a microphone?", a: "Your phone or laptop mic is enough. Headphones help in noisy places, and every clip has a transcript if you can't play sound." },
+  { group: "Learning", q: "What happens if I miss a day?", a: "Nothing dramatic. Streak freezes cover the odd missed day, and lessons pick up where you left off." },
+  { group: "Account", q: "Can I use CurryAF on my phone and laptop?", a: "Yes. It's designed for phones first and works in any modern browser. Your progress follows your account." },
+  { group: "Privacy", q: "What happens to my voice recordings?", a: "Recordings are used to give you feedback. You'll be able to choose whether they're kept for your own history and delete them at any time. The full details will be in the privacy policy before launch." },
+  { group: "Privacy", q: "Do other people see my progress?", a: "Only your first name and weekly Aura appear in a league, and you can hide yourself from leagues in Settings." },
+];
+
+export function FaqList({ items = FAQS, firstOpen = true }: { items?: typeof FAQS; firstOpen?: boolean }) {
+  const [open, setOpen] = useState<number | null>(firstOpen ? 0 : null);
   const id = useId();
   return (
     <ul className="flex flex-col gap-2">
