@@ -1,67 +1,53 @@
-# Where I left off (3 December 2026)
+# Where things stand (16 December 2026)
 
-Paused after finishing the backend. Setup and go-live commands are in `README.md`.
+CurryAF has been rebuilt from a JKSSB exam-prep site into an English learning platform for
+Australian, British and American English. Phase 1 (design) and Phase 2 (development) are both
+done on the branch `claude/wizardly-pascal-af5jxl`. Setup and go-live steps are in `README.md`.
 
 ## State
 
-- The backend is built, wired to every screen and merged into `main` (pull request #1).
-- Last checks: typecheck, lint, 46 tests and a production build passed. API smoke tests and a
-  headless Chrome walk-through passed on a local server.
-- Never run against the real Supabase, Google, Razorpay or AI Gateway services.
-- **Nothing is hosted.** The Vercel project `curryaf` was deleted on 3 December 2026, with its
-  deployments and settings. `curryaf.vercel.app` no longer works, and the name isn't reserved.
-- No Supabase database was ever created.
+- Every screen in the design runs on real data: sign-up (email and password, Google, phone),
+  onboarding, the journey, lessons, practice (speaking, pronunciation, listening, flashcards, slang,
+  grammar, conversations), revision, daily challenges, progress, leagues, badges, profile, settings,
+  saved words, notifications, subscription, and the admin panel.
+- Speech is real (browser voices and speech recognition, scored word by word). AI is wired through
+  Vercel AI Gateway with fallbacks, so everything works without it.
+- Last checks: typecheck, lint, 58 tests and a production build passed. A headless Chromium
+  walkthrough on a local production server covered sign-up → onboarding → a full lesson → every app
+  page → a conversation, flashcards, revision and a daily challenge → the whole admin panel, with no
+  console errors, no failed requests, and no horizontal overflow from 360 to 1920px.
+- **Never run against the real Supabase, Resend, Google, Razorpay or AI Gateway services.**
+- **Nothing is hosted.** There is no Vercel project and no Supabase database.
 
 ## Choices already made
 
 | Need | Choice |
 | --- | --- |
-| Sign-in | Better Auth: Google first. Phone codes are built, but no SMS provider yet |
-| Database | Postgres on Supabase (local Postgres for development), Drizzle ORM |
-| Uploads | Supabase Storage |
-| Payments | Razorpay, one-time payments that give access until an end date |
-| AI | Vercel AI Gateway with Claude models |
+| Sign-in | Better Auth: email and password, Google, phone codes (no SMS provider yet) |
+| Database | Postgres (Supabase in production, local Postgres in development), Drizzle ORM |
+| Email | Resend |
+| Payments | Razorpay, one-off payments for 30 days or a year of Plus |
+| AI | Claude through Vercel AI Gateway; per-feature switches and a monthly cap in the admin panel |
+| Speech | The browser's own speech synthesis and recognition; no audio is uploaded |
+| Scheduling | One Vercel Cron job for reminders |
 
-Supabase Auth is deliberately not used, so there is only one login system.
-
-## Getting back to work
-
-```sh
-git clone https://github.com/mukeshloney67/curryaf.git web
-cd web
-npm install
-```
-
-Then follow "Run it on your machine" in `README.md`. `.env.local` and the local database are not
-in git, so create them again. While the repository is private, cloning needs a signed-in GitHub
-account (`gh auth login`).
-
-## Going live again
-
-1. Create the Vercel project again: `vercel link`.
-2. Accept Supabase's marketplace terms, then
-   `vercel integration add supabase --meta region=bom1 --no-env-pull`.
-   (`--no-env-pull` stops it overwriting `.env.local`.)
-3. Set the function region to Mumbai (`bom1`) in the project's settings.
-4. Follow "Going live" in `README.md` for the database certificate, tables, settings and webhook.
-   `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` need setting again.
-5. Add the Google keys before making the site public. Phone sign-in is off in production, so
-   without Google nobody can sign in.
-6. Vercel isn't connected to GitHub, so pushing doesn't deploy. Deploy with `vercel deploy --prod`,
-   or connect the repository in the project's settings.
+The old exam tables are kept (`src/server/db/legacy.ts`) so no migration ever drops data.
 
 ## Still to do
 
-- [ ] Google sign-in keys, and choose the admin account (`ADMIN_EMAILS` or `ADMIN_PHONES`)
-- [ ] Razorpay keys and the three prices
-- [ ] Fill the placeholders in `src/data/legal.ts`
-- [ ] Add contact channels on the About page (`CHANNELS` in `src/app/about/AboutView.tsx`)
-- [ ] Pick an SMS provider and connect it in `src/server/sms.ts`
-- [ ] Daily drop reminders and sound effects (settings save, nothing is sent or played)
-- [ ] Notes and fact-checking of the study content and questions
+- [ ] Create the Vercel project and Supabase database, then follow "Going live" in `README.md`
+- [ ] Resend account and a verified sender domain (`RESEND_API_KEY`, `EMAIL_FROM`)
+- [ ] Razorpay keys and the two Plus prices
+- [ ] Google sign-in keys (recommended), and the first admin in `ADMIN_EMAILS`
+- [ ] `CRON_SECRET`, so reminders go out
+- [ ] Fill the placeholders in `src/features/site/legal.tsx` and have a lawyer review them
+- [ ] Native-speaker review of the starting content for each accent
+- [ ] Pick an SMS provider and connect it in `src/server/sms.ts` (phone sign-in is off in production until then)
 
 ## Rules to confirm
 
-- Weak spot mocks can be repeated to collect aura. Option: a daily cap, or aura only for questions
-  not seen before.
-- Retaking a full mock currently earns no aura and doesn't change question statistics.
+- Free plan limits: 3 conversations and 10 revision cards a day (`FREE_LIMITS` in `src/server/plans.ts`).
+- Aura: lessons 20–60 the first time depending on the kind (+10 if perfect), 5 for a replay once a day; practice up to
+  80 a day per skill; speaking 3 a try up to 45 a day; daily challenges 15–25 each plus 60 for all
+  four; conversations 35; joining 50.
+- New mistakes come back in revision the next day, not the same day.

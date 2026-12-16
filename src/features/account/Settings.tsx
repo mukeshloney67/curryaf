@@ -325,7 +325,7 @@ export function Settings() {
                 />
               </Row>
             )}
-            <Switch checked={p.weeklyEmail} onChange={(v) => setPrefs({ weeklyEmail: v })} label="Weekly progress email" description="A short Sunday summary: minutes, words, streak." />
+            <Switch checked={p.weeklyEmail} onChange={(v) => setPrefs({ weeklyEmail: v })} label="Weekly progress email" description="A short Sunday summary: minutes, lessons and your streak." />
           </Section>
 
           <Section id="privacy" title="Privacy">

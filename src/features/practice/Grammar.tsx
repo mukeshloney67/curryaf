@@ -7,6 +7,7 @@ import { AccentBadge, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Button, ProgressBar } from "@/design/ui";
 import { useContent } from "@/lib/session";
+import { play as sfx } from "@/lib/sfx";
 import { useAppAccent } from "../app/accent";
 import { PracticeHeader, savePractice, useStopwatch } from "./common";
 
@@ -76,6 +77,7 @@ export function Grammar() {
                         onClick={() => {
                           setPick(k);
                           results.current.push({ item: g.id, correct: k === g.answer });
+                          sfx(k === g.answer ? "right" : "wrong");
                           if (k === g.answer) setScore((s) => s + 1);
                         }}
                         className={`flex min-h-14 items-center justify-between rounded-[18px] px-5 text-left text-[17px] font-medium ring-2 ring-inset transition ${st === "right" ? "bg-good-tint text-good ring-good" : st === "wrong" ? "bg-bad-tint text-bad ring-bad" : "ring-night/10 hover:ring-night/30 disabled:opacity-50"}`}

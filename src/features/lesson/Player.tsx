@@ -14,6 +14,7 @@ import { KIND, type Lesson } from "@/content/curriculum";
 import { KineticText } from "@/design/kinetic";
 import { api, errorText } from "@/lib/api";
 import { refreshProgress, useLearner, useSaved } from "@/lib/session";
+import { play as sfx } from "@/lib/sfx";
 import { useSpeech } from "@/lib/speech";
 import { track } from "@/lib/track";
 import type { LessonData, LessonResult } from "@/lib/types";
@@ -306,6 +307,7 @@ export function Player({ data }: { data: LessonData }) {
         body: { results: [...results.current].map(([s, correct]) => ({ step: s, correct })), seconds },
       });
       setResult(r);
+      sfx("done");
       refreshProgress();
     } catch (e) {
       setSaveError(errorText(e));
@@ -333,6 +335,7 @@ export function Player({ data }: { data: LessonData }) {
   const check = () => {
     if (!step || !isPick(step) || pick === null) return;
     const ok = pick === step.answer;
+    sfx(ok ? "right" : "wrong");
     setChecked(ok ? "right" : "wrong");
     record(ok);
   };

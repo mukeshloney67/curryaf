@@ -10,6 +10,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@/design/icons";
 import { Toaster } from "@/design/overlay";
 import { useMe } from "./session";
+import { setSoundEffects } from "./sfx";
 import { track } from "./track";
 
 /** Mirrors the learner's Reduce motion setting onto <html> so CSS animations stop too. */
@@ -68,6 +69,8 @@ function PageViews() {
 export function SiteProviders({ children }: { children: ReactNode }) {
   const { learner } = useMe();
   const reduce = !!learner?.prefs.reduceMotion;
+  const sounds = learner?.prefs.sounds !== false;
+  useEffect(() => setSoundEffects(sounds), [sounds]);
   return (
     <MotionConfig reducedMotion={reduce ? "always" : "user"}>
       {children}

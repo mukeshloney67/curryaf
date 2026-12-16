@@ -160,7 +160,7 @@ function LeaguePage({ d }: { d: LeagueData }) {
                       ? "You're in the top league. Stay in the top three to hold your spot."
                       : "You're in the promotion zone. Stay there until Sunday night to move up."
                     : toPodium > 0 && above
-                      ? `${toPodium} Aura to the promotion zone. A lesson is worth 20 to 40. Pass ${above.name} to get closer.`
+                      ? `${toPodium} Aura to the promotion zone. A new lesson is worth 20 to 60. Pass ${above.name} to get closer.`
                       : "Earn Aura in any accent to climb."}
                 </p>
                 <ButtonLink href="/home" variant="primary" size="sm" icon="play" className="mt-4">

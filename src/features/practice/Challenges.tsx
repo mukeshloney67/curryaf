@@ -13,6 +13,7 @@ import type { Clip, Expression, Word } from "@/content/library";
 import { KineticText } from "@/design/kinetic";
 import { api, errorText, useApi } from "@/lib/api";
 import { refreshProgress, useContent, useLearner } from "@/lib/session";
+import { play as sfx } from "@/lib/sfx";
 import { useMic, useSpeech } from "@/lib/speech";
 import { track } from "@/lib/track";
 import type { DailyData, FreeTalkFeedback, TaskResult } from "@/lib/types";
@@ -149,6 +150,7 @@ function Choices({ options, answer, why, onRight }: { options: string[]; answer:
               disabled={right}
               onClick={() => {
                 setPick(i);
+                sfx(i === answer ? "right" : "wrong");
                 if (i === answer) window.setTimeout(onRight, 900);
               }}
               animate={state === "wrong" ? { x: [0, -8, 8, -5, 5, 0] } : { x: 0 }}
