@@ -7,6 +7,7 @@ import { Icon, type IconName } from "@/design/icons";
 import { Sheet, toast } from "@/design/overlay";
 import { Button, Segmented, Switch } from "@/design/ui";
 import { setPrefs, setProto, useProto } from "@/prototype/store";
+import { KineticText } from "@/design/kinetic";
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   { id: "learning", label: "Learning", icon: "book" },
@@ -79,7 +80,7 @@ export function Settings() {
 
   return (
     <div className="shell-wide pt-6 sm:pt-10">
-      <h1 className="display text-[clamp(36px,8.5vw,80px)]">Settings</h1>
+      <KineticText as="h1" trigger="mount" pace="title" text="Settings" className="display text-[clamp(36px,8.5vw,80px)]" />
       <p className="mt-2 text-[17px] text-night/75">Changes save as you go.</p>
 
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">

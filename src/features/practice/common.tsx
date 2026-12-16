@@ -8,6 +8,7 @@ import { Icon } from "@/design/icons";
 import { Segmented } from "@/design/ui";
 import { setProto } from "@/prototype/store";
 import { useAppAccent } from "../app/accent";
+import { KineticText } from "@/design/kinetic";
 
 /** Accent picker for practice screens. Changing it changes the learner's current accent. */
 export function AccentPick({ value, onChange }: { value: AccentId; onChange?: (a: AccentId) => void }) {
@@ -46,7 +47,7 @@ export function PracticeHeader({ title, sub, icon, children }: { title: string; 
           <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-accent text-on-accent">
             <Icon name={icon} size={24} />
           </span>
-          <h1 className="display-tight text-[clamp(34px,4.4vw,52px)]">{title}</h1>
+          <KineticText as="h1" trigger="mount" pace="title" text={title} className="display-tight text-[clamp(34px,4.4vw,52px)]" />
         </div>
         <p className="mt-2 max-w-[56ch] text-[16px] text-night/75">{sub}</p>
       </div>

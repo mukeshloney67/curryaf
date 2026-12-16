@@ -5,6 +5,15 @@ import { LiveWave, useRecorder } from "@/design/audio";
 import { Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { ButtonLink } from "@/design/ui";
+import { RollingWord, type RollWord } from "@/design/kinetic";
+
+/* Lighter inks so each accent stays readable on the night background. */
+const GREETINGS: RollWord[] = [
+  { text: "something", className: "voice text-white" },
+  { text: "G'day", accent: "au", className: "voice", style: { color: "#FFBE0B" } },
+  { text: "Alright?", accent: "uk", className: "voice", style: { color: "#FF7A6E" } },
+  { text: "What's up?", accent: "us", className: "voice uppercase", style: { color: "#8EA2FF", fontSize: "1.15em", lineHeight: 0.9 } },
+];
 import { useLandingAccent } from "./Hero";
 
 /** "Go on, say something." A mic you can actually press, then the sign-up. */
@@ -18,8 +27,9 @@ export function FinalCta() {
         <h2 id="final-cta" className="display text-[clamp(52px,10vw,150px)]" style={{ fontStretch: "120%" }}>
           Go on.
           <br />
-          <span className="voice block pt-2 text-accent" style={accent === "us" ? { fontSize: "1.2em", lineHeight: 0.9 } : accent === "au" ? { fontSize: "0.82em", WebkitTextStroke: "0.03em #fff", paintOrder: "stroke fill" } : undefined}>
-            Say something.
+          {/* The portfolio's "Let's (talk)", with a greeting from each accent rolling through the brackets. */}
+          <span className="block pt-2 text-[0.62em] leading-[1.05]">
+            Say <RollingWord words={GREETINGS} label="something" />
           </span>
         </h2>
         <div className="mt-10 flex h-24 w-full max-w-[420px] items-center justify-center">

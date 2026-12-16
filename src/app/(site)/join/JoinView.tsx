@@ -9,6 +9,7 @@ import { Icon } from "@/design/icons";
 import { Button, Field } from "@/design/ui";
 import { AuthFrame, OrRule, PasswordField, SocialButtons } from "@/features/auth/AuthFrame";
 import { setProto, signInDemo } from "@/prototype/store";
+import { KineticText } from "@/design/kinetic";
 
 const LINES = { uk: "Lovely to meet you.", us: "Hey! Glad you're here.", au: "Welcome aboard, mate." };
 
@@ -57,7 +58,7 @@ export function JoinView({ initial }: { initial: AccentId | null }) {
 
   return (
     <AuthFrame lines={LINES} accent={accent ?? undefined}>
-      <h1 className="display-tight text-[clamp(36px,4.4vw,56px)]">Create your account</h1>
+      <KineticText as="h1" trigger="mount" pace="title" text="Create your account" className="display-tight text-[clamp(36px,4.4vw,56px)]" />
       <p className="mt-2 text-[17px] text-night/75">Free to start. Takes about a minute.</p>
 
       <fieldset className="mt-7">

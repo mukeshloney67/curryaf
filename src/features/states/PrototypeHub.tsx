@@ -6,6 +6,7 @@ import { Logo } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Switch } from "@/design/ui";
 import { resetProto, setPrefs, setProto, setSim, signInDemo, signOutDemo, useProto } from "@/prototype/store";
+import { KineticText } from "@/design/kinetic";
 
 type Screen = { href: string; label: string; note?: string; signedIn?: boolean };
 
@@ -135,7 +136,7 @@ export function PrototypeHub() {
         </div>
       </header>
       <main id="main" className="shell-wide py-8 sm:py-12">
-        <h1 className="display text-[clamp(36px,8.5vw,80px)]">Screen map</h1>
+        <KineticText as="h1" trigger="mount" pace="title" text="Screen map" className="display text-[clamp(36px,8.5vw,80px)]" />
         <p className="mt-2 max-w-[62ch] text-[17px] text-night/75">
           Every screen in the redesign, in one place. All data is made up and stored only in this browser. Nothing here touches real accounts, payments or the existing backend.
         </p>

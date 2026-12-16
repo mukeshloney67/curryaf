@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { motion, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
 import { useId, useRef, type ComponentProps, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { give, RollText } from "./kinetic";
 
 /* ── Buttons ───────────────────────────────────────────────────────────────
    Tactile: every solid button stands on a coloured ledge and presses down into it. */
@@ -29,7 +30,7 @@ const LEDGE = "shadow-[0_4px_0_0_var(--ledge)] hover:-translate-y-px hover:shado
 
 export function btn({ variant = "primary", size = "md", block = false, className = "" }: { variant?: BtnVariant; size?: BtnSize; block?: boolean; className?: string } = {}) {
   return [
-    "relative inline-flex select-none items-center justify-center font-semibold tracking-[-0.01em] whitespace-nowrap",
+    "group/btn relative inline-flex select-none items-center justify-center font-semibold tracking-[-0.01em] whitespace-nowrap",
     "transition-[transform,box-shadow,background-color,color,opacity] duration-150 ease-out disabled:opacity-45",
     SIZE[size],
     VARIANT[variant],
@@ -41,13 +42,18 @@ export function btn({ variant = "primary", size = "md", block = false, className
 
 type BtnOwn = { variant?: BtnVariant; size?: BtnSize; block?: boolean; icon?: IconName; iconRight?: IconName };
 
+/** Plain-text button labels get the portfolio's letter roll on hover; anything else renders as is. */
+const label = (children: ReactNode) => (typeof children === "string" ? <RollText text={children} /> : children);
+/** Trailing arrows lean forward on hover. */
+const NUDGE = "transition-transform duration-300 ease-[cubic-bezier(.215,.61,.355,1)] group-hover/btn:translate-x-[3px]";
+
 export function Button({ variant, size, block, icon, iconRight, className, children, type = "button", ...rest }: BtnOwn & ComponentProps<"button">) {
   const s = size === "sm" ? 16 : size === "xl" ? 22 : 19;
   return (
     <button type={type} className={btn({ variant, size, block, className })} {...rest}>
       {icon && <Icon name={icon} size={s} />}
-      {children}
-      {iconRight && <Icon name={iconRight} size={s} />}
+      {label(children)}
+      {iconRight && <Icon name={iconRight} size={s} className={NUDGE} />}
     </button>
   );
 }
@@ -57,8 +63,8 @@ export function ButtonLink({ variant, size, block, icon, iconRight, className, c
   return (
     <Link className={btn({ variant, size, block, className })} {...rest}>
       {icon && <Icon name={icon} size={s} />}
-      {children}
-      {iconRight && <Icon name={iconRight} size={s} />}
+      {label(children)}
+      {iconRight && <Icon name={iconRight} size={s} className={NUDGE} />}
     </Link>
   );
 }
@@ -91,16 +97,17 @@ export function IconButton({
 
 export function Chip({ on, children, className = "", ...rest }: { on?: boolean } & ComponentProps<"button">) {
   return (
-    <button
+    <motion.button
+      {...give}
       type="button"
       aria-pressed={on}
       className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-medium transition-[background-color,color,box-shadow] duration-150 ${
         on ? "bg-night text-white" : "bg-white text-night ring-1 ring-inset ring-night/12 hover:ring-night/30"
       } ${className}`}
-      {...rest}
+      {...(rest as HTMLMotionProps<"button">)}
     >
       {children}
-    </button>
+    </motion.button>
   );
 }
 

@@ -11,6 +11,7 @@ import { Button, ButtonLink, Chip } from "@/design/ui";
 import { setProto, useProto } from "@/prototype/store";
 import { useAppAccent } from "../app/accent";
 import { CompareTable, Plans, PRICE } from "../site/Plans";
+import { KineticText } from "@/design/kinetic";
 
 const PERKS: { icon: IconName; title: string; body: string; href: string }[] = [
   { icon: "chat", title: "Every conversation", body: "Interviews, flat viewings, first dates and more.", href: "/practice/conversation" },
@@ -130,7 +131,7 @@ export function Subscription() {
 
   return (
     <div className="shell-wide pt-6 sm:pt-10">
-      <h1 className="display text-[clamp(36px,8.5vw,80px)]">Subscription</h1>
+      <KineticText as="h1" trigger="mount" pace="title" text="Subscription" className="display text-[clamp(36px,8.5vw,80px)]" />
       <p className="mt-2 max-w-[56ch] text-[17px] text-night/75">
         {plus ? "You're on Plus. Here's what it unlocks and how to manage it." : "You're on Free. Plus adds unlimited practice, every scenario and revision built from your mistakes."}
       </p>

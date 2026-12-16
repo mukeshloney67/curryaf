@@ -341,6 +341,53 @@ body {
   animation: cf-shimmer 1.4s linear infinite;
 }
 
+/* Hover roll (portfolio "AppLink" motion): each letter carries a copy of itself below as a text
+   shadow; on hover the line moves up one step so the copy takes its place, letter by letter. */
+.roll {
+  display: inline-flex;
+}
+.roll-line {
+  display: inline-block;
+  overflow: hidden;
+  white-space: nowrap;
+  padding-block: 0.14em;
+  margin-block: -0.14em;
+}
+.roll-c {
+  display: inline-block;
+  text-shadow: 0 1.6em currentColor;
+  transition: transform 0.45s cubic-bezier(0.215, 0.61, 0.355, 1);
+  transition-delay: calc(var(--i, 0) * 16ms);
+}
+:is(a, button, .roll-host):is(:hover, :focus-visible) .roll-c {
+  transform: translateY(-1.6em);
+  transition-duration: 0.7s;
+  transition-timing-function: cubic-bezier(0.34, 1.32, 0.64, 1);
+}
+@media (hover: none) {
+  .roll-c {
+    transition: none;
+  }
+}
+
+/* Lenis smooth scroll (public pages only). */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: clip;
+}
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
 /* Reduced motion: from the OS, or from Settings › Reduce motion. */
 @media (prefers-reduced-motion: reduce) {
   .site-root *,
@@ -351,6 +398,14 @@ body {
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-root .roll-c {
+    transform: none !important;
+  }
+}
+html[data-reduce-motion] .site-root .roll-c {
+  transform: none !important;
 }
 html[data-reduce-motion] .site-root *,
 html[data-reduce-motion] .site-root *::before,

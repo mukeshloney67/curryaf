@@ -10,6 +10,7 @@ import { LEARNER } from "@/mock/learning";
 import { useProto } from "@/prototype/store";
 import { useAppAccent } from "../app/accent";
 import { AccentPick } from "./common";
+import { KineticText } from "@/design/kinetic";
 
 type Mode = { href: string; title: string; body: string; icon: IconName; count: (a: string) => string; skill: keyof typeof LEARNER.skills; group: "Speak" | "Listen" | "Words" };
 
@@ -33,7 +34,7 @@ export function Library() {
     <div className="shell-wide pt-6 sm:pt-10">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="display text-[clamp(36px,8.5vw,80px)]">Practice</h1>
+          <KineticText as="h1" trigger="mount" pace="title" text="Practice" className="display text-[clamp(36px,8.5vw,80px)]" />
           <p className="mt-3 max-w-[52ch] text-[17px] text-night/75">Pick a skill and go. Everything here is in {ACCENTS[accent].long}; switch accent any time.</p>
         </div>
         <AccentPick value={accent} />

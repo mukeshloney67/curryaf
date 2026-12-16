@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
 import { DemoTag } from "@/design/ui";
+import { KineticText } from "@/design/kinetic";
 
 const TABS = [
   { href: "/progress", label: "Overview" },
@@ -19,7 +20,7 @@ export function ProgressHeader({ title, sub, demo = true, children }: { title: s
     <div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="display text-[clamp(36px,8.5vw,80px)]">{title}</h1>
+          <KineticText key={title} as="h1" trigger="mount" pace="title" text={title} className="display text-[clamp(36px,8.5vw,80px)]" />
           {sub && <p className="mt-2 max-w-[56ch] text-[17px] text-night/75">{sub}</p>}
         </div>
         <div className="flex items-center gap-3">

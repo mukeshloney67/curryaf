@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { motion, useReducedMotion } from "motion/react";
 import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
 import { AccentBadge, Mascot } from "@/design/brand";
 import { Icon, type IconName } from "@/design/icons";
@@ -13,22 +12,20 @@ import { setProto, useProto } from "@/prototype/store";
 import { AuraLevel, LeagueMini, WeekDots } from "../../progress/widgets";
 import { GREETINGS, useAppAccent } from "../accent";
 import { trackPct } from "../AppShell";
+import { KineticText } from "@/design/kinetic";
 
 function Greeting({ accent, fresh, name }: { accent: AccentId; fresh: boolean; name: string }) {
   const g = GREETINGS[accent](name);
-  const reduce = useReducedMotion();
   return (
     <div className="flex items-end justify-between gap-4">
       <div>
-        <motion.h1
-          key={accent}
-          initial={reduce ? false : { opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: "spring", stiffness: 260, damping: 24 }}
+        <KineticText
+          key={accent + String(fresh)}
+          as="h1"
+          trigger="mount"
+          text={fresh ? `Welcome, ${name}!` : g.hi}
           className={`voice leading-[0.95] ${accent === "us" ? "text-[clamp(52px,7vw,92px)]" : accent === "au" ? "text-[clamp(38px,5.2vw,68px)]" : "text-[clamp(46px,6.2vw,84px)]"} ${accent === "au" ? "text-au-deep" : "text-accent"}`}
-        >
-          {fresh ? `Welcome, ${name}!` : g.hi}
-        </motion.h1>
+        />
         <p className="mt-3 max-w-[44ch] text-[18px] text-night/75">{fresh ? "Your path is ready. Let's do your first lesson: it takes about five minutes." : g.nudge}</p>
       </div>
       <div className="hidden shrink-0 sm:block">

@@ -14,6 +14,7 @@ import { LEARNER, NOTIFICATIONS, TRACKS } from "@/mock/learning";
 import { setProto, signInDemo, signOutDemo, useHydrated, useProto } from "@/prototype/store";
 import { AuraLevel, WeekDots } from "../progress/widgets";
 import { useAppAccent } from "./accent";
+import { give, RollText } from "@/design/kinetic";
 
 const PAGES: { href: string; label: string; icon: IconName; match: (p: string) => boolean }[] = [
   { href: "/home", label: "Home", icon: "home", match: (p) => p === "/home" },
@@ -441,7 +442,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             const inner = (
               <>
                 {t.on && <motion.span layoutId="tab-dot" className="absolute top-1.5 h-8 w-14 rounded-full bg-accent-tint" transition={{ type: "spring", stiffness: 500, damping: 36 }} />}
-                <span className="relative">{t.label === "Accents" ? <AccentBadge id={accent} size={28} ring={t.on} /> : <Icon name={t.icon} size={24} filled={false} />}</span>
+                <motion.span className="relative" {...give}>
+                  {t.label === "Accents" ? <AccentBadge id={accent} size={28} ring={t.on} /> : <Icon name={t.icon} size={24} filled={false} />}
+                </motion.span>
                 <span className={`relative text-[11px] font-semibold ${t.on ? "text-night" : "text-mute"}`}>{t.label}</span>
               </>
             );
@@ -473,7 +476,7 @@ function PageLink({ p, path }: { p: (typeof PAGES)[number]; path: string }) {
   return (
     <Link href={p.href} aria-current={on ? "page" : undefined} className={`relative inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 text-[15px] font-semibold transition-colors ${on ? "text-night" : "text-night/60 hover:text-night"}`}>
       <Icon name={p.icon} size={19} />
-      {p.label}
+      <RollText text={p.label} />
       {on && <motion.span layoutId="page-underline" className="absolute inset-x-3.5 -bottom-[17px] h-[3px] rounded-full bg-accent" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
     </Link>
   );

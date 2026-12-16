@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ACCENT_ORDER, ACCENTS } from "@/design/accents";
 import { Waveform } from "@/design/audio";
+import { EASE } from "@/design/kinetic";
 import { AccentBadge, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { ProgressRing } from "@/design/ui";
@@ -142,7 +143,19 @@ export function HowSteps() {
             <span className={`display text-[clamp(64px,8vw,120px)] transition-colors duration-500 ${active === i ? "text-night" : "text-night/15 lg:text-night/15"} max-lg:text-night`} aria-hidden="true">
               {i + 1}
             </span>
-            <h3 className="display-tight text-[clamp(28px,3.4vw,44px)]">{s.title}</h3>
+            <h3 className="display-tight flex items-baseline text-[clamp(28px,3.4vw,44px)]">
+              {/* The portfolio's project-index arrow: it points at the step you're reading. */}
+              <motion.span
+                aria-hidden="true"
+                className="inline-block shrink-0 overflow-hidden whitespace-nowrap"
+                initial={false}
+                animate={{ width: active === i ? "1.15em" : "0em", opacity: active === i ? 1 : 0 }}
+                transition={{ duration: 0.5, ease: EASE.inOut }}
+              >
+                →
+              </motion.span>
+              <span>{s.title}</span>
+            </h3>
             <p className="max-w-[44ch] text-[17px] leading-relaxed text-night/75">{s.body}</p>
             <div className="mt-4 lg:hidden">
               <Phone>{s.screen}</Phone>

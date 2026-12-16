@@ -8,6 +8,7 @@ import { Icon } from "@/design/icons";
 import { Button, Field } from "@/design/ui";
 import { AuthFrame, OrRule, PasswordField, SocialButtons } from "@/features/auth/AuthFrame";
 import { signInDemo } from "@/prototype/store";
+import { KineticText } from "@/design/kinetic";
 
 const LINES = { uk: "Alright? Good to see you.", us: "Hey, welcome back!", au: "G'day! Good to have ya back." };
 
@@ -55,7 +56,7 @@ export function LoginView() {
           </motion.div>
         ) : (
           <motion.div key={mode} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            <h1 className="display-tight text-[clamp(36px,4.4vw,56px)]">{mode === "login" ? "Welcome back" : "Reset your password"}</h1>
+            <KineticText as="h1" trigger="mount" pace="title" text={mode === "login" ? "Welcome back" : "Reset your password"} className="display-tight text-[clamp(36px,4.4vw,56px)]" />
             <p className="mt-2 text-[17px] text-night/75">{mode === "login" ? "Pick up right where you left off." : "Enter your email and we'll send you a link."}</p>
 
             {mode === "login" && (

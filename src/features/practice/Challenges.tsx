@@ -14,6 +14,7 @@ import { LEARNER } from "@/mock/learning";
 import { setProto, useProto } from "@/prototype/store";
 import { WeekDots } from "../progress/widgets";
 import { useAppAccent } from "../app/accent";
+import { KineticText } from "@/design/kinetic";
 
 type TaskId = "word" | "slang" | "listen" | "speak";
 /** `accent: null` follows the learner's current accent. */
@@ -60,7 +61,7 @@ function Ticket({ done, accentOf, earned }: { done: TaskId[]; accentOf: (t: Task
     <div className="relative grid grid-cols-1 overflow-hidden rounded-[36px] bg-night text-white sm:grid-cols-[minmax(0,1fr)_220px]">
       <div className="relative p-6 sm:p-8">
         <p className="text-[15px] font-semibold text-white/60">Today&apos;s pass</p>
-        <h1 className="display mt-1 text-[clamp(40px,5.6vw,72px)]">Daily challenges</h1>
+        <KineticText as="h1" trigger="mount" pace="title" text="Daily challenges" className="display mt-1 text-[clamp(40px,5.6vw,72px)]" />
         <p className="mt-2 max-w-[44ch] text-white/75">Four quick tasks from all three accents. Punch all four for a {BONUS} aura bonus.</p>
         <ol className="mt-7 flex flex-wrap gap-3 sm:gap-4" aria-label="Today's tasks">
           {TASKS.map((t) => {

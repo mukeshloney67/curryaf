@@ -10,13 +10,19 @@ import { PracticeBento } from "@/features/landing/PracticeBento";
 import { Footer } from "@/features/site/Footer";
 import { PublicNav } from "@/features/site/PublicNav";
 import { ButtonLink } from "@/design/ui";
+import { KineticText, RollingWord, SidewaysHeadline, type RollWord } from "@/design/kinetic";
 
-function Head({ id, title, sub }: { id: string; title: React.ReactNode; sub?: React.ReactNode }) {
+/* The portfolio's sideways headline, with the destination rolling through the three cities. */
+const CITIES: RollWord[] = [
+  { text: "London", accent: "uk", className: "voice text-uk" },
+  { text: "New York", accent: "us", className: "voice text-us uppercase", style: { fontSize: "1.12em", lineHeight: 0.85 } },
+  { text: "Sydney", accent: "au", className: "voice text-au", style: { WebkitTextStroke: "0.035em #17132B", paintOrder: "stroke fill", fontSize: "0.86em" } },
+];
+
+function Head({ id, title, sub }: { id: string; title: string; sub?: React.ReactNode }) {
   return (
     <div className="mb-10 max-w-[760px] sm:mb-14">
-      <h2 id={id} className="display text-[clamp(38px,5.6vw,80px)]">
-        {title}
-      </h2>
+      <KineticText as="h2" id={id} text={title} className="display text-[clamp(38px,5.6vw,80px)]" />
       {sub && <p className="mt-5 max-w-[56ch] text-[17px] leading-relaxed text-night/75 sm:text-[19px]">{sub}</p>}
     </div>
   );
@@ -25,9 +31,13 @@ function Head({ id, title, sub }: { id: string; title: React.ReactNode; sub?: Re
 export default function LandingPage() {
   return (
     <LandingAccent>
-      <PublicNav tone="clear" />
+      <PublicNav tone="clear" ruler />
       <main id="main">
         <Hero />
+
+        <SidewaysHeadline id="textbook" label="From the textbook to London, New York and Sydney">
+          From the textbook to <RollingWord words={CITIES} label="London, New York and Sydney" />
+        </SidewaysHeadline>
 
         <section aria-labelledby="accents" className="shell-wide py-20 sm:py-28">
           <Head id="accents" title="Three Englishes. One app." sub="Same language, different vibe. Each accent has its own lessons, voices, slang and culture, so you learn the English people actually speak there." />
@@ -67,9 +77,7 @@ export default function LandingPage() {
 
         <section aria-labelledby="faq" className="grid grid-cols-1 shell-wide gap-10 py-20 sm:py-28 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
           <div>
-            <h2 id="faq" className="display text-[clamp(38px,5.6vw,80px)]">
-              Questions?
-            </h2>
+            <KineticText as="h2" id="faq" text="Questions?" className="display text-[clamp(38px,5.6vw,80px)]" />
             <p className="mt-5 max-w-[36ch] text-[17px] leading-relaxed text-night/75">The short answers. There&apos;s more on the FAQ page.</p>
             <ButtonLink href="/faq" variant="light" className="mt-6" iconRight="arrowRight">
               All questions

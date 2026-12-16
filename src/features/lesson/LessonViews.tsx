@@ -10,6 +10,7 @@ import { EXPRESSIONS, WORDS } from "@/mock/content";
 import { KIND, type LessonKind, unitsFor } from "@/mock/learning";
 import { useProto } from "@/prototype/store";
 import { LockedLesson, Player } from "./Player";
+import { KineticText } from "@/design/kinetic";
 
 export function useLesson(id: string) {
   const s = useProto();
@@ -111,7 +112,7 @@ export function LessonDetail({ id }: { id: string }) {
               </Tag>
             )}
           </div>
-          <h1 className="display mt-4 text-[clamp(40px,6vw,76px)]">{l.title}</h1>
+          <KineticText key={l.id} as="h1" trigger="mount" pace="title" text={l.title} className="display mt-4 text-[clamp(40px,6vw,76px)]" />
           <p className="mt-3 text-[17px] text-night/75">
             Lesson {l.index} of {u.lessons.length} · {K.verb}
           </p>

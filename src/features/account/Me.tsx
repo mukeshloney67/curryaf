@@ -13,6 +13,7 @@ import { setProto, signOutDemo, useProto } from "@/prototype/store";
 import { Avatar } from "../app/AppShell";
 import { GOALS, LEVELS } from "../onboarding/Onboarding";
 import { StreakFlame } from "../progress/widgets";
+import { KineticText } from "@/design/kinetic";
 
 const LINKS: { href: string; label: string; detail: string; icon: IconName }[] = [
   { href: "/words", label: "Saved words", detail: "Your phrasebook", icon: "bookmark" },
@@ -76,7 +77,7 @@ export function Me() {
             <Avatar size={104} />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="display text-[clamp(40px,5vw,64px)] leading-none">{s.name}</h1>
+            <KineticText key={s.name} as="h1" trigger="mount" text={s.name} className="display text-[clamp(40px,5vw,64px)] leading-none" />
             <p className="mt-2 text-white/70">
               {LEARNER.handle} · {empty ? "Joined today" : `Learning since ${LEARNER.joined}`}
             </p>

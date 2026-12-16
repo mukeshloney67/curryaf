@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { KineticText } from "@/design/kinetic";
 import { Footer } from "./Footer";
 import { PublicNav } from "./PublicNav";
 
@@ -18,7 +19,7 @@ export function PageIntro({ title, sub, children, side, className = "" }: { titl
   return (
     <header className={`shell-wide grid grid-cols-1 items-end gap-10 pt-14 pb-14 sm:pt-20 sm:pb-20 ${side ? "lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]" : ""} ${className}`}>
       <div>
-        <h1 className="display text-[clamp(44px,7vw,96px)]">{title}</h1>
+        {typeof title === "string" ? <KineticText as="h1" trigger="mount" text={title} className="display text-[clamp(44px,7vw,96px)]" /> : <h1 className="display text-[clamp(44px,7vw,96px)]">{title}</h1>}
         {sub && <p className="mt-6 max-w-[54ch] text-[18px] leading-relaxed text-night/75 sm:text-[20px]">{sub}</p>}
         {children && <div className="mt-8">{children}</div>}
       </div>
@@ -33,9 +34,13 @@ export function Block({ id, title, sub, children, className = "", tone }: { id: 
     <section aria-labelledby={id} className={`${bg} py-16 sm:py-24 ${className}`}>
       <div className="shell-wide">
         <div className="mb-10 max-w-[760px] sm:mb-12">
-          <h2 id={id} className="display text-[clamp(32px,4.6vw,64px)]">
-            {title}
-          </h2>
+          {typeof title === "string" ? (
+            <KineticText as="h2" id={id} text={title} className="display text-[clamp(32px,4.6vw,64px)]" />
+          ) : (
+            <h2 id={id} className="display text-[clamp(32px,4.6vw,64px)]">
+              {title}
+            </h2>
+          )}
           {sub && <p className={`mt-4 max-w-[56ch] text-[17px] leading-relaxed ${tone === "night" ? "text-white/70" : "text-night/75"}`}>{sub}</p>}
         </div>
         {children}

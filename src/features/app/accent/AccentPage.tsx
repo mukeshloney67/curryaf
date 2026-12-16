@@ -13,6 +13,7 @@ import { CLIPS, EXPRESSIONS, SCENARIOS } from "@/mock/content";
 import { TRACKS, currentLesson, unitsFor } from "@/mock/learning";
 import { setProto, toggleSaved, useProto } from "@/prototype/store";
 import { Roadmap } from "../roadmap/Roadmap";
+import { KineticText } from "@/design/kinetic";
 
 const CULTURE: Record<AccentId, [string, string][]> = {
   uk: [
@@ -57,9 +58,14 @@ export function AccentPage({ id }: { id: AccentId }) {
         <div className="shell-wide grid grid-cols-1 items-center gap-8 py-8 sm:py-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
           <div className="relative z-[1]">
             <p className="text-[15px] font-semibold text-accent-deep">{fresh ? "Your new path" : `Stage ${unit.stage.cefr} · ${unit.stage.name}`}</p>
-            <h1 id="accent-title" className={`voice mt-2 leading-[0.9] ${id === "us" ? "text-[clamp(64px,10vw,140px)] uppercase" : id === "au" ? "text-[clamp(46px,7vw,96px)]" : "text-[clamp(56px,9vw,124px)]"}`}>
-              {A.long}
-            </h1>
+            <KineticText
+              key={id}
+              as="h1"
+              id="accent-title"
+              trigger="mount"
+              text={A.long}
+              className={`voice mt-2 leading-[0.9] ${id === "us" ? "text-[clamp(64px,10vw,140px)] uppercase" : id === "au" ? "text-[clamp(46px,7vw,96px)]" : "text-[clamp(56px,9vw,124px)]"}`}
+            />
             <p className="mt-4 max-w-[46ch] text-[17px] leading-relaxed text-night/75">{A.pitch}</p>
             <div className="mt-6 flex flex-wrap items-center gap-5">
               <ProgressRing value={pct} size={88} stroke={10} label={`${Math.round(pct * 100)}% of the ${A.long} path`}>
@@ -222,7 +228,7 @@ export function RoadmapPage({ id }: { id: AccentId }) {
       <Link href={A.href} className="inline-flex min-h-10 items-center gap-1.5 text-[15px] font-semibold text-mute hover:text-night">
         <Icon name="arrowLeft" size={18} /> {A.long}
       </Link>
-      <h1 className={`voice mt-3 leading-[0.95] ${id === "us" ? "text-[clamp(48px,7vw,88px)] uppercase" : id === "au" ? "text-[clamp(36px,5vw,64px)]" : "text-[clamp(36px,8.5vw,80px)]"}`}>Your roadmap</h1>
+      <KineticText key={id} as="h1" trigger="mount" pace="title" text="Your roadmap" className={`voice mt-3 leading-[0.95] ${id === "us" ? "text-[clamp(48px,7vw,88px)] uppercase" : id === "au" ? "text-[clamp(36px,5vw,64px)]" : "text-[clamp(36px,8.5vw,80px)]"}`} />
       <p className="mt-3 max-w-[52ch] text-[17px] text-night/75">{LEGEND[id]} Finish a unit&apos;s checkpoint to open the next.</p>
       <div className="mt-10 max-w-[760px]">
         <Roadmap units={units} accent={id} />

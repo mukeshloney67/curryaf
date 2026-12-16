@@ -1,5 +1,6 @@
 import { Icon } from "@/design/icons";
 import { PublicShell } from "./PublicPage";
+import { KineticText } from "@/design/kinetic";
 
 /**
  * Legal page templates for the redesign. The wording is a starting structure only: square-bracketed
@@ -74,7 +75,7 @@ export function LegalPage({ doc }: { doc: keyof typeof LEGAL }) {
               <span className="font-semibold">Template for review.</span> Text in [square brackets] is a placeholder. This page must be completed and checked by a qualified lawyer before launch.
             </p>
           </div>
-          <h1 className="display text-[clamp(40px,6vw,80px)]">{d.title}</h1>
+          <KineticText as="h1" trigger="mount" text={d.title} className="display text-[clamp(40px,6vw,80px)]" />
           <p className="mt-3 text-sm text-mute">Last updated: [date]</p>
           <p className="mt-6 text-[18px] leading-relaxed text-night/80">{d.intro}</p>
           {d.sections.map((s) => (

@@ -9,6 +9,7 @@ import { Button, Chip, DemoTag } from "@/design/ui";
 import { NOTIFICATIONS, OLDER_NOTIFICATIONS } from "@/mock/learning";
 import { setPrefs, setProto, useProto } from "@/prototype/store";
 import { NotificationList } from "../app/AppShell";
+import { KineticText } from "@/design/kinetic";
 
 export function Notifications() {
   const s = useProto();
@@ -23,7 +24,7 @@ export function Notifications() {
     <div className="shell-wide pt-6 sm:pt-10 [&>*]:max-w-[880px]">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="display text-[clamp(36px,8.5vw,80px)]">Notifications</h1>
+          <KineticText as="h1" trigger="mount" pace="title" text="Notifications" className="display text-[clamp(36px,8.5vw,80px)]" />
           <p className="mt-2 text-[17px] text-night/75">Streak nudges, league news and new things to practise.</p>
         </div>
         {!empty && unread && (

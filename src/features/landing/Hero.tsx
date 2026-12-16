@@ -1,8 +1,9 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion, useReducedMotionConfig, type Variants } from "motion/react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
+import { EASE, KINETIC } from "@/design/kinetic";
 import { ButtonLink } from "@/design/ui";
 import { AccentSwitch } from "./AccentSwitch";
 import { PhraseCard } from "./PhraseCard";
@@ -26,38 +27,72 @@ const LINE_STYLE: Record<AccentId, React.CSSProperties> = {
   au: { color: "var(--color-au)", fontSize: "0.84em", WebkitTextStroke: "0.045em #17132B", paintOrder: "stroke fill", textShadow: "0.05em 0.06em 0 #17132B" },
 };
 
+/* Portfolio motion: headline letters rise from half a line down, stretched tall, and settle one by one.
+   The accent line rolls its letters out the top and the next accent's in from below. */
+const accentLine: Variants = {
+  hidden: {},
+  // `custom` is the delay before the first letter: on first load the line waits for "Speak English".
+  show: (wait: number) => ({ transition: { staggerChildren: KINETIC.word.stagger, delayChildren: wait } }),
+  gone: { transition: { staggerChildren: 0.012 } },
+};
+const accentChar: Variants = {
+  hidden: { y: "60%", scaleY: 1.3, opacity: 0 },
+  show: { y: "0%", scaleY: 1, opacity: 1, transition: { duration: KINETIC.word.in, ease: EASE.back, opacity: { duration: 0.25 } } },
+  gone: { y: "-60%", scaleY: 1.3, opacity: 0, transition: { duration: KINETIC.word.out, ease: EASE.in } },
+};
+
 function Headline({ accent }: { accent: AccentId }) {
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionConfig();
   const words = ["Speak", "English"];
+  const first = useRef(true);
+  useEffect(() => {
+    first.current = false;
+  }, []);
+  let n = 0;
   return (
     <h1 id="hero-title" className="display text-[clamp(50px,7.4vw,112px)]" style={{ fontStretch: "112%" }}>
       <span className="sr-only">Speak English like a local.</span>
       <span aria-hidden="true" className="block">
-        {words.map((w, i) => (
-          <motion.span
-            key={w}
-            className="mr-[0.22em] inline-block"
-            initial={reduce ? false : { opacity: 0, y: "0.35em", fontStretch: "50%" }}
-            animate={{ opacity: 1, y: 0, fontStretch: "112%" }}
-            transition={{ type: "spring", stiffness: 140, damping: 18, delay: 0.08 + i * 0.1 }}
-          >
-            {w}
-          </motion.span>
+        {words.map((w) => (
+          <span key={w} className="mr-[0.22em] inline-block whitespace-nowrap">
+            {[...w].map((c, ci) => {
+              const i = n++;
+              return (
+                <motion.span
+                  key={ci}
+                  className="inline-block origin-bottom"
+                  initial={reduce ? false : { opacity: 0, y: KINETIC.letters.y, scaleY: KINETIC.letters.scaleY }}
+                  animate={{ opacity: 1, y: "0%", scaleY: 1 }}
+                  transition={{
+                    default: { delay: 0.1 + i * KINETIC.letters.stagger, duration: 1.4, ease: EASE.settle },
+                    opacity: { delay: 0.1 + i * KINETIC.letters.stagger, duration: 0.4 },
+                  }}
+                >
+                  {c}
+                </motion.span>
+              );
+            })}
+          </span>
         ))}
       </span>
       <span aria-hidden="true" className="relative block h-[1.08em]">
-        <AnimatePresence mode="wait" initial={false}>
+        <AnimatePresence mode="wait" custom={0}>
           <motion.span
             key={accent}
+            custom={first.current ? 0.45 : 0}
             className={`voice absolute top-0 left-0 block whitespace-nowrap ${accent === "au" ? "pt-[0.1em]" : ""}`}
             data-accent={accent}
             style={LINE_STYLE[accent]}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: "0.45em", rotate: -3, filter: "blur(6px)" }}
-            animate={{ opacity: 1, y: 0, rotate: 0, filter: "blur(0px)" }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: "-0.3em", filter: "blur(6px)" }}
-            transition={{ type: "spring", stiffness: 320, damping: 26 }}
+            variants={reduce ? undefined : accentLine}
+            initial={reduce ? { opacity: 0 } : "hidden"}
+            animate={reduce ? { opacity: 1 } : "show"}
+            exit={reduce ? { opacity: 0 } : "gone"}
           >
-            like a local.
+            {[..."like a local."].map((c, i) => (
+              <motion.span key={i} className="inline-block origin-bottom" variants={reduce ? undefined : accentChar}>
+                {c === " " ? "\u00A0" : c}
+              </motion.span>
+            ))}
           </motion.span>
         </AnimatePresence>
       </span>

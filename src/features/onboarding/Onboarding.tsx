@@ -12,6 +12,7 @@ import { Scene } from "@/design/scenes";
 import { Button, IconButton, ProgressBar } from "@/design/ui";
 import { STAGES, unitsFor } from "@/mock/learning";
 import { setProto, useProto, type Goal, type Level } from "@/prototype/store";
+import { KineticText } from "@/design/kinetic";
 
 export const GOALS: { id: Goal; label: string; aim: string; icon: IconName }[] = [
   { id: "confidence", label: "Speak with confidence", aim: "speaking with confidence", icon: "mic" },
@@ -174,9 +175,14 @@ export function Onboarding({ initial }: { initial: AccentId | null }) {
             transition={{ type: "spring", stiffness: 340, damping: 34 }}
             className="flex flex-col"
           >
-            <h1 id={`ob-${step}`} className="display-tight text-[clamp(34px,5vw,60px)]">
-              {step === 4 ? (s.name ? `Here's your path, ${s.name}` : "Here's your path") : STEP_TITLES[step]}
-            </h1>
+            <KineticText
+              as="h1"
+              id={`ob-${step}`}
+              trigger="mount"
+              pace="title"
+              text={step === 4 ? (s.name ? `Here's your path, ${s.name}` : "Here's your path") : STEP_TITLES[step]}
+              className="display-tight text-[clamp(34px,5vw,60px)]"
+            />
 
             {step === 0 && (
               <>

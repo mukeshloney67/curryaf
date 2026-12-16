@@ -16,6 +16,7 @@ import { setProto, toggleSaved, useProto } from "@/prototype/store";
 import { SpeakPanel } from "../practice/SpeakPanel";
 import { Medal } from "../progress/widgets";
 import { BADGES } from "@/mock/learning";
+import { KineticText } from "@/design/kinetic";
 
 type Step =
   | { t: "intro" }
@@ -199,7 +200,7 @@ export function Complete({ lesson, unit, correct, total, secs, as: H = "h1" }: {
       </motion.div>
       <div>
         <p className="voice text-[clamp(30px,4vw,44px)] leading-tight text-accent-deep">{PRAISE[lesson.accent][0]}</p>
-        <H className="display mt-1 text-[clamp(40px,6vw,72px)]">Lesson complete</H>
+        <KineticText as={H} trigger="mount" delay={0.35} text="Lesson complete" className="display mt-1 text-[clamp(40px,6vw,72px)]" />
         <p className="mt-2 text-[17px] text-night/75">{lesson.title}</p>
       </div>
       <div className="grid w-full max-w-[520px] grid-cols-3 gap-3" aria-live="polite">

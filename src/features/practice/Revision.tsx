@@ -12,6 +12,7 @@ import { Button, ButtonLink, DemoTag, IconButton, ProgressBar, ProgressRing } fr
 import { GRAMMAR, PRONUNCIATION, WORDS } from "@/mock/content";
 import { toggleSaved, useProto } from "@/prototype/store";
 import { useAppAccent } from "../app/accent";
+import { KineticText } from "@/design/kinetic";
 
 /* ── Example revision data (made up for the prototype) ───────────────── */
 
@@ -254,7 +255,7 @@ export function Revision() {
       </Link>
       <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="display text-[clamp(36px,8.5vw,80px)]">Revision</h1>
+          <KineticText as="h1" trigger="mount" pace="title" text="Revision" className="display text-[clamp(36px,8.5vw,80px)]" />
           <p className="mt-2 max-w-[54ch] text-[17px] text-night/75">Made from the words, sounds and patterns you got wrong. A few minutes most days beats an hour once a week.</p>
         </div>
         {!fresh && <DemoTag className="self-start sm:self-end" />}

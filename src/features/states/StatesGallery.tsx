@@ -6,12 +6,13 @@ import { useRef, useState, type ReactNode } from "react";
 import { LogoMark, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { toast } from "@/design/overlay";
-import { Button, ButtonLink, Field, Skeleton, Tag } from "@/design/ui";
+import { Button, ButtonLink, Chip, Field, Skeleton, Tag } from "@/design/ui";
 import { BADGES, lessonById } from "@/mock/learning";
 import { setSim, signInDemo, useProto } from "@/prototype/store";
 import { useRouter } from "next/navigation";
 import { Complete } from "../lesson/Player";
 import { BadgeCelebration } from "../progress/Achievements";
+import { KineticText, Reveal, RollingWord, RollText, type RollWord } from "@/design/kinetic";
 
 const TOC = [
   ["loading", "Loading"],
@@ -23,6 +24,7 @@ const TOC = [
   ["complete", "Lesson complete"],
   ["badge", "Achievement"],
   ["notify", "Notifications"],
+  ["motion", "Motion"],
   ["first", "First-time and returning"],
 ] as const;
 
@@ -96,6 +98,66 @@ function RetryDemo() {
   );
 }
 
+const DEMO_WORDS: RollWord[] = [
+  { text: "local", className: "voice text-night" },
+  { text: "Londoner", accent: "uk", className: "voice text-uk" },
+  { text: "New Yorker", accent: "us", className: "voice text-us uppercase" },
+  { text: "Sydneysider", accent: "au", className: "voice text-au-deep" },
+];
+
+/** The motion borrowed from the portfolio, each with a way to play it again. */
+function MotionSpecimen() {
+  const [run, setRun] = useState(0);
+  const [chip, setChip] = useState("Speak");
+  return (
+    <Specimen
+      id="motion"
+      title="Motion"
+      sub="Borrowed from Mukesh's portfolio: letters that rise and settle, links that roll, a word that keeps changing in brackets, and a springy press. Everything here goes still with reduce motion."
+      actions={
+        <Button variant="soft" size="sm" icon="replay" onClick={() => setRun((r) => r + 1)}>
+          Replay
+        </Button>
+      }
+    >
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Frame label="Headline letters, on scroll or on load">
+          <KineticText key={run} as="p" trigger="mount" text="Sound like you belong." className="display text-[clamp(32px,4vw,52px)]" />
+        </Frame>
+        <Frame label="Rolling word in brackets">
+          <p className="display text-[clamp(28px,3.4vw,44px)]">
+            Sound like a <RollingWord words={DEMO_WORDS} hold={1800} label="local" />
+          </p>
+        </Frame>
+        <Frame label="Hover or tab to a link: the letters roll">
+          <div className="flex flex-wrap items-center gap-3">
+            <a href="#motion" className="inline-flex min-h-11 items-center rounded-full px-4 text-[16px] font-semibold ring-1 ring-night/15">
+              <RollText text="How it works" />
+            </a>
+            <Button variant="primary" iconRight="arrowRight">
+              Start learning free
+            </Button>
+          </div>
+        </Frame>
+        <Frame label="Press a chip: it gives a little">
+          <div className="flex flex-wrap gap-2">
+            {["Speak", "Listen", "Words"].map((c) => (
+              <Chip key={c} on={chip === c} onClick={() => setChip(c)}>
+                {c}
+              </Chip>
+            ))}
+          </div>
+        </Frame>
+        <Frame label="Blocks slide up from behind their edge" className="md:col-span-2">
+          <Reveal key={run}>
+            <p className="max-w-[60ch] text-[17px] text-night/80">Used sparingly: once per section at most, so the page doesn&apos;t feel like everything is arriving at once.</p>
+          </Reveal>
+        </Frame>
+      </div>
+    </Specimen>
+  );
+}
+
 export function StatesGallery() {
   const s = useProto();
   const router = useRouter();
@@ -110,7 +172,7 @@ export function StatesGallery() {
   return (
     <div className="shell-wide pt-6 sm:pt-10">
       <p className="text-[15px] font-semibold text-aura-deep">Prototype review</p>
-      <h1 className="display text-[clamp(36px,8.5vw,80px)]">Screen states</h1>
+      <KineticText as="h1" trigger="mount" pace="title" text="Screen states" className="display text-[clamp(36px,8.5vw,80px)]" />
       <p className="mt-2 max-w-[60ch] text-[17px] text-night/75">Every state a screen can be in, gathered on one page. Buttons here trigger the real components used across the app.</p>
 
       <nav aria-label="States on this page" className="sticky top-[76px] z-[5] -mx-2 mt-6 overflow-x-auto bg-paper/90 px-2 py-3 backdrop-blur">
@@ -368,6 +430,8 @@ export function StatesGallery() {
             </Link>
           </Frame>
         </Specimen>
+
+        <MotionSpecimen />
 
         <Specimen id="first" title="First-time and returning" sub="Home, progress, saved words and the league all have a first-time version. Switch between them here.">
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

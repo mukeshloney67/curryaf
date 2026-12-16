@@ -10,6 +10,7 @@ import { Icon } from "@/design/icons";
 import { ButtonLink, Chip } from "@/design/ui";
 import { EXPRESSIONS, WORDS } from "@/mock/content";
 import { toggleSaved, useProto } from "@/prototype/store";
+import { KineticText } from "@/design/kinetic";
 
 type Saved = { id: string; accent: AccentId; text: string; meaning: string; example?: string; ipa?: string; kind: "Word" | "Expression" | "Phrase of the day" };
 
@@ -53,7 +54,7 @@ export function Words() {
     <div className="shell-wide pt-6 sm:pt-10">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="display text-[clamp(36px,8.5vw,80px)]">Saved words</h1>
+          <KineticText as="h1" trigger="mount" pace="title" text="Saved words" className="display text-[clamp(36px,8.5vw,80px)]" />
           <p className="mt-2 max-w-[52ch] text-[17px] text-night/75">
             {total ? `${total} saved. Tap the bookmark on any word, expression or phrase to add it here.` : "Your own little phrasebook."}
           </p>

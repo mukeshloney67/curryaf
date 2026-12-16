@@ -6,6 +6,7 @@ import { Scene } from "@/design/scenes";
 import { Icon, type IconName } from "@/design/icons";
 import { AccentSwitch } from "@/features/landing/AccentSwitch";
 import { MiniLesson } from "@/features/lesson/MiniLesson";
+import { KineticText } from "@/design/kinetic";
 
 const MORE: [IconName, string][] = [
   ["headphones", "Longer listening clips with speed control"],
@@ -23,7 +24,7 @@ export function DemoView({ initial }: { initial: AccentId }) {
       </div>
       <div className="shell-wide relative grid grid-cols-1 items-start gap-10 py-12 sm:py-16 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16">
         <div className="lg:sticky lg:top-28">
-          <h1 className="display text-[clamp(44px,6vw,84px)]">A two-minute lesson</h1>
+          <KineticText as="h1" trigger="mount" text="A two-minute lesson" className="display text-[clamp(44px,6vw,84px)]" />
           <p className="mt-5 max-w-[42ch] text-[18px] leading-relaxed text-night/75">
             Listen, fill the gap, then say it out loud in {ACCENTS[accent].long}. No account needed. Switch accents any time; the lesson starts again.
           </p>
