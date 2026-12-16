@@ -44,7 +44,7 @@ export function DemoView({ initial }: { initial: AccentId }) {
               ))}
             </ul>
           </div>
-          <p className="mt-5 text-[13px] text-mute">Audio and speech scoring are simulated in this preview.</p>
+          <p className="mt-5 text-[13px] text-mute">Audio plays with your device&apos;s voices. Speaking uses your microphone and your browser&apos;s speech recognition; nothing is saved without an account.</p>
         </div>
         <MiniLesson accent={accent} onAccentChange={setAccent} size="lg" />
       </div>

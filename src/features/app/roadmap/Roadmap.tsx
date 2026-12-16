@@ -7,8 +7,8 @@ import type { AccentId } from "@/design/accents";
 import { Icon } from "@/design/icons";
 import { toast } from "@/design/overlay";
 import { ProgressBar, Tag } from "@/design/ui";
-import { KIND, type Lesson, type Unit } from "@/mock/learning";
-import { useProto } from "@/prototype/store";
+import { KIND, type Lesson, type Unit } from "@/content/curriculum";
+import { useLearner } from "@/lib/session";
 
 /*
  * Each accent draws its path differently:
@@ -187,7 +187,7 @@ function Row({ l, accent, plan }: { l: Lesson; accent: AccentId; plan: "free" | 
 }
 
 export function Roadmap({ units, accent }: { units: Unit[]; accent: AccentId }) {
-  const s = useProto();
+  const { plan } = useLearner();
   return (
     <div className="flex flex-col gap-10">
       {units.map((u) => (
@@ -196,7 +196,7 @@ export function Roadmap({ units, accent }: { units: Unit[]; accent: AccentId }) 
           <ol className="relative">
             <Rail accent={accent} />
             {u.lessons.map((l) => (
-              <Row key={l.id} l={l} accent={accent} plan={s.plan} />
+              <Row key={l.id} l={l} accent={accent} plan={plan.tier} />
             ))}
           </ol>
         </section>

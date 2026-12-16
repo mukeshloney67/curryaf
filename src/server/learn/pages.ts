@@ -33,6 +33,13 @@ function weakest(s: Record<SkillName, number | null>) {
   return { name, value, href: PRACTICE_HREF[name] };
 }
 
+/** Five rows of a league table: the top, or the learner and the people either side of them. */
+function around<T extends { you: boolean }>(rows: T[]) {
+  const i = rows.findIndex((r) => r.you);
+  if (i < 5) return rows.slice(0, 5);
+  return rows.slice(Math.min(i - 2, rows.length - 5), Math.min(i - 2, rows.length - 5) + 5);
+}
+
 export async function homePage(l: Learner) {
   const userId = l.user.id;
   const accent = l.learner.accent;
@@ -58,11 +65,11 @@ export async function homePage(l: Learner) {
       stage: j.currentUnit?.stage ?? j.units[0]?.stage ?? null,
       next: j.current ? { id: j.current.id, title: j.current.title, kind: j.current.kind } : null,
     })),
-    daily: { word: daily.word, phrase: daily.phrase, clip: daily.clip, sound: daily.sound, scenario: daily.scenario, prompt: daily.prompt, challengesDone: doneToday.length },
+    daily: { word: daily.word, phrase: daily.phrase, clip: daily.clip, sound: daily.sound, scenario: daily.scenario, prompt: daily.prompt, done: doneToday.map((d) => d.task) },
     stats: { ...tot, level },
     due,
     weak,
-    league: league.joined ? { tierName: league.tierName, rows: league.rows.slice(0, 5), me: league.rows.find((r) => r.you) ?? null } : null,
+    league: league.joined ? { tierName: league.tierName, endsAt: league.endsAt, rows: around(league.rows), size: league.rows.length } : null,
     checklist: [
       { id: "path", label: "Set up your path", done: true, href: "/onboarding" },
       { id: "lesson", label: "Finish your first lesson", done: !fresh, href: mine.current ? `/play/${mine.current.id}` : "/practice" },
@@ -96,7 +103,7 @@ export async function progressPage(l: Learner) {
   const next = badges.filter((b) => !b.got && b.progress).sort((a, b) => b.progress![0] / b.progress![1] - a.progress![0] / a.progress![1]).slice(0, 2);
   return {
     goal: l.learner.dailyMinutes, week: week.week, weekday: week.today, fourWeeks: four, skills: sk, weakest: weakest(sk),
-    totals: tot, accents: acc, streak, level, latestBadges: latest, nextBadges: next, empty: tot.lessonsDone === 0 && tot.minutesTotal === 0,
+    totals: tot, accents: acc, streak, level, latestBadges: latest, nextBadges: next, aimFor: badges.filter((b) => !b.got).slice(0, 3), empty: tot.lessonsDone === 0 && tot.minutesTotal === 0,
   };
 }
 

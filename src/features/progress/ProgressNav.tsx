@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
 import type { ReactNode } from "react";
-import { DemoTag } from "@/design/ui";
 import { KineticText } from "@/design/kinetic";
 
 const TABS = [
@@ -14,7 +13,7 @@ const TABS = [
 ];
 
 /** Title and section tabs shared by the progress pages. */
-export function ProgressHeader({ title, sub, demo = true, children }: { title: string; sub?: ReactNode; demo?: boolean; children?: ReactNode }) {
+export function ProgressHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   const path = usePathname();
   return (
     <div>
@@ -25,7 +24,6 @@ export function ProgressHeader({ title, sub, demo = true, children }: { title: s
         </div>
         <div className="flex items-center gap-3">
           {children}
-          {demo && <DemoTag />}
         </div>
       </div>
       <nav aria-label="Progress sections" className="mt-6 -mx-1 flex gap-1 overflow-x-auto border-b border-night/10 px-1">

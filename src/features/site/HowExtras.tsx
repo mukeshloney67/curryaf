@@ -7,7 +7,7 @@ import { Waveform } from "@/design/audio";
 import { AccentBadge } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { ProgressRing, Segmented } from "@/design/ui";
-import { KIND, STAGES, type LessonKind } from "@/mock/learning";
+import { KIND, STAGES, type LessonKind } from "@/content/curriculum";
 
 const KIND_COPY: Record<LessonKind, string> = {
   words: "Flashcards with audio, an example and how the word changes across accents.",

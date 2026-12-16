@@ -1,11 +1,12 @@
 "use client";
 
 import { motion } from "motion/react";
-import { ACCENTS } from "@/design/accents";
+import { ACCENTS, type AccentId } from "@/design/accents";
 import { AccentMark } from "@/design/brand";
 import { Icon } from "@/design/icons";
-import { DemoTag, ProgressRing } from "@/design/ui";
-import { LEADERBOARD, LEARNER, type Badge } from "@/mock/learning";
+import { ProgressRing } from "@/design/ui";
+import type { Badge } from "@/content/badges";
+import { levelOf } from "@/content/curriculum";
 
 const TONE: Record<Badge["tone"], { bg: string; fg: string; ring: string }> = {
   au: { bg: "#FFBE0B", fg: "#17132B", ring: "#FFE08A" },
@@ -38,7 +39,7 @@ export function Medal({ badge, size = 72, locked }: { badge: Badge; size?: numbe
   );
 }
 
-export function WeekDots({ week = LEARNER.week, today = 3, goal = 10 }: { week?: number[]; today?: number; goal?: number }) {
+export function WeekDots({ week, today, goal = 10 }: { week: number[]; today: number; goal?: number }) {
   const days = ["M", "T", "W", "T", "F", "S", "S"];
   return (
     <ol className="grid grid-cols-7 gap-1.5" aria-label="This week">
@@ -60,7 +61,7 @@ export function WeekDots({ week = LEARNER.week, today = 3, goal = 10 }: { week?:
   );
 }
 
-export function StreakFlame({ n = LEARNER.streak, size = 96 }: { n?: number; size?: number }) {
+export function StreakFlame({ n, size = 96 }: { n: number; size?: number }) {
   return (
     <span className="relative inline-flex items-center justify-center" style={{ width: size, height: size * 1.12 }} aria-label={`${n}-day streak`} role="img">
       <motion.svg viewBox="0 0 24 24" className="absolute inset-0 h-full w-full text-flame" animate={{ scaleY: [1, 1.04, 0.98, 1.03, 1], scaleX: [1, 0.98, 1.02, 0.99, 1] }} transition={{ duration: 2.4, repeat: Infinity, ease: "easeInOut" }} style={{ originY: 1 }} aria-hidden="true">
@@ -74,34 +75,34 @@ export function StreakFlame({ n = LEARNER.streak, size = 96 }: { n?: number; siz
   );
 }
 
-export function AuraLevel({ compact = false }: { compact?: boolean }) {
-  const L = LEARNER;
-  const pct = (L.aura - L.levelFloor) / (L.nextLevelAt - L.levelFloor);
+export function AuraLevel({ aura, compact = false }: { aura: number; compact?: boolean }) {
+  const L = levelOf(aura);
   return (
     <div className="flex items-center gap-4">
-      <ProgressRing value={pct} size={compact ? 64 : 84} stroke={compact ? 7 : 9} color="var(--color-aura)" label={`Level ${L.level}, ${Math.round(pct * 100)} percent to the next level`}>
+      <ProgressRing value={L.pct} size={compact ? 64 : 84} stroke={compact ? 7 : 9} color="var(--color-aura)" label={`Level ${L.level}, ${Math.round(L.pct * 100)} percent to the next level`}>
         <span className="text-center leading-none">
           <span className="block text-[10px] font-semibold text-mute">LV</span>
           <span className={`display-tight ${compact ? "text-xl" : "text-2xl"}`}>{L.level}</span>
         </span>
       </ProgressRing>
       <div className="min-w-0">
-        <p className="text-[15px] font-semibold">{L.levelName}</p>
+        <p className="text-[15px] font-semibold">Level {L.level}</p>
         <p className="text-sm text-mute tabular">
-          {L.aura.toLocaleString("en-GB")} Aura · {(L.nextLevelAt - L.aura).toLocaleString("en-GB")} to level {L.level + 1}
+          {aura.toLocaleString("en-GB")} Aura · {(L.next - aura).toLocaleString("en-GB")} to level {L.level + 1}
         </p>
       </div>
     </div>
   );
 }
 
-export function LeagueMini({ rows = 5 }: { rows?: number }) {
-  const list = LEADERBOARD.slice(0, rows);
+export type LeagueRow = { name: string; aura: number; accent: AccentId; color: string; you?: boolean; rank?: number };
+
+export function LeagueMini({ rows }: { rows: LeagueRow[] }) {
   return (
     <ol className="flex flex-col gap-1">
-      {list.map((p, i) => (
-        <li key={p.name} className={`flex items-center gap-3 rounded-2xl px-2.5 py-2 ${p.you ? "bg-aura-tint" : ""}`}>
-          <span className={`w-5 text-center text-sm font-bold tabular ${i < 3 ? "text-night" : "text-faint"}`}>{i + 1}</span>
+      {rows.map((p, i) => (
+        <li key={`${p.name}-${i}`} className={`flex items-center gap-3 rounded-2xl px-2.5 py-2 ${p.you ? "bg-aura-tint" : ""}`}>
+          <span className={`w-5 text-center text-sm font-bold tabular ${(p.rank ?? i + 1) <= 3 ? "text-night" : "text-faint"}`}>{p.rank ?? i + 1}</span>
           <span className="flex size-8 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: p.color }} aria-hidden="true">
             {p.name[0]}
           </span>
@@ -117,8 +118,4 @@ export function LeagueMini({ rows = 5 }: { rows?: number }) {
       ))}
     </ol>
   );
-}
-
-export function ExampleNote({ className = "" }: { className?: string }) {
-  return <DemoTag className={className} />;
 }

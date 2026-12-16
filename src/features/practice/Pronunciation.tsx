@@ -4,18 +4,20 @@ import { motion } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
-import { PlayButton, usePlayback } from "@/design/audio";
+import { PlayButton } from "@/design/audio";
 import { AccentBadge } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Chip } from "@/design/ui";
-import { PRONUNCIATION, type PronItem } from "@/mock/content";
+import type { PronItem } from "@/content/library";
+import { useContent } from "@/lib/session";
+import { useSpeech } from "@/lib/speech";
 import { useAppAccent } from "../app/accent";
 import { PracticeHeader } from "./common";
 import { SpeakPanel } from "./SpeakPanel";
 
 function Syllables({ item, id, big }: { item: PronItem; id: AccentId; big?: boolean }) {
   const p = item[id];
-  const play = usePlayback(1500);
+  const play = useSpeech(item.word, id, 0.85);
   const active = play.playing ? Math.min(p.syllables.length - 1, Math.floor(play.progress * p.syllables.length)) : -1;
   return (
     <div data-accent={id} className={`flex flex-col gap-4 rounded-[28px] p-5 ${big ? "bg-accent-tint" : "bg-white ring-1 ring-night/[0.06]"}`}>
@@ -52,9 +54,11 @@ function Syllables({ item, id, big }: { item: PronItem; id: AccentId; big?: bool
 export function Pronunciation() {
   const accent = useAppAccent();
   const params = useSearchParams();
-  const [id, setId] = useState(() => PRONUNCIATION.find((p) => p.id === params.get("w"))?.id ?? PRONUNCIATION[1].id);
+  const PRONUNCIATION = useContent().sounds;
+  const [id, setId] = useState(() => PRONUNCIATION.find((p) => p.id === (params.get("item") ?? params.get("w")))?.id ?? PRONUNCIATION[0]?.id);
   const [compare, setCompare] = useState(true);
-  const item = PRONUNCIATION.find((p) => p.id === id)!;
+  const item = PRONUNCIATION.find((p) => p.id === id) ?? PRONUNCIATION[0];
+  if (!item) return <p className="shell py-20 text-center text-mute">Pronunciation drills are on their way.</p>;
   return (
     <div className="shell-wide pt-6 sm:pt-10">
       <PracticeHeader title="Pronunciation" sub="See where the stress lands, hear each accent, then try it yourself." icon="wave" />
@@ -93,7 +97,7 @@ export function Pronunciation() {
         </div>
         <div className="rounded-[32px] bg-white p-6 ring-1 ring-night/[0.06] sm:p-8 lg:sticky lg:top-28 lg:self-start">
           <p className="mb-4 text-center text-sm font-semibold text-mute">Your turn, in {ACCENTS[accent].long}</p>
-          <SpeakPanel key={item.id + accent} text={item.word} accent={accent} size="lg" />
+          <SpeakPanel key={item.id + accent} text={item.word} accent={accent} size="lg" itemRef={item.id} skill="pronunciation" />
         </div>
       </div>
     </div>

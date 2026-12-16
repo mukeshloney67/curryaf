@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS } from "@/design/accents";
-import { PlayButton, usePlayback } from "@/design/audio";
+import { PlayButton } from "@/design/audio";
 import { Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
-import { toast } from "@/design/overlay";
 import { Button, Chip, IconButton, ProgressBar } from "@/design/ui";
-import { WORDS, type Word } from "@/mock/content";
-import { toggleSaved, useProto } from "@/prototype/store";
+import type { Word } from "@/content/library";
+import { useContent, useSaved } from "@/lib/session";
+import { useSpeech } from "@/lib/speech";
 import { useAppAccent } from "../app/accent";
-import { PracticeHeader } from "./common";
+import { PracticeHeader, savePractice, useStopwatch } from "./common";
 
 function Card({ word, onSwipe, top }: { word: Word; onSwipe: (know: boolean) => void; top: boolean }) {
   const x = useMotionValue(0);
@@ -20,9 +20,9 @@ function Card({ word, onSwipe, top }: { word: Word; onSwipe: (know: boolean) => 
   const knowO = useTransform(x, [20, 120], [0, 1]);
   const learnO = useTransform(x, [-120, -20], [1, 0]);
   const [flip, setFlip] = useState(false);
-  const p = usePlayback(1300);
-  const s = useProto();
-  const saved = s.saved.includes(word.id);
+  const p = useSpeech(word.word, word.accent);
+  const { isSaved, toggle } = useSaved();
+  const saved = isSaved(word.id);
   const end = (_: unknown, info: PanInfo) => {
     if (info.offset.x > 120 || info.velocity.x > 600) onSwipe(true);
     else if (info.offset.x < -120 || info.velocity.x < -600) onSwipe(false);
@@ -50,8 +50,7 @@ function Card({ word, onSwipe, top }: { word: Word; onSwipe: (know: boolean) => 
                 aria-pressed={saved}
                 onClick={(e) => {
                   e.stopPropagation();
-                  toggleSaved(word.id);
-                  toast(saved ? "Removed from saved words" : "Saved to your words", { icon: "bookmark" });
+                  toggle(word.id);
                 }}
                 className={`text-current hover:bg-white/15 ${saved ? "[&_svg]:fill-current" : ""}`}
               />
@@ -92,8 +91,11 @@ function Card({ word, onSwipe, top }: { word: Word; onSwipe: (know: boolean) => 
 
 export function Vocabulary() {
   const accent = useAppAccent();
-  const all = WORDS.filter((w) => w.accent === accent);
+  const content = useContent();
+  const all = useMemo(() => content.words.filter((w) => w.accent === accent), [content.words, accent]);
   const sets = ["All", ...Array.from(new Set(all.map((w) => w.set)))];
+  const clock = useStopwatch();
+  const sent = useRef(false);
   const [set, setSet] = useState("All");
   const deck = all.filter((w) => set === "All" || w.set === set);
   const [idx, setIdx] = useState(0);
@@ -103,12 +105,28 @@ export function Vocabulary() {
     setIdx(0);
     setKnow([]);
     setLearn([]);
-  }, [accent, set]);
+    sent.current = false;
+    clock.restart();
+  }, [accent, set, clock]);
   const swipe = (k: boolean) => {
     const w = deck[idx];
+    if (!w) return;
     (k ? setKnow : setLearn)((l) => [...l, w.id]);
     setIdx((n) => n + 1);
   };
+  const done = idx >= deck.length && deck.length > 0;
+  // A finished deck is saved once: "know it" marks words learned, "learning" sends them to revision.
+  useEffect(() => {
+    if (!done || sent.current) return;
+    sent.current = true;
+    savePractice({
+      skill: "vocabulary",
+      accent,
+      seconds: clock.seconds(),
+      results: [...know.map((item) => ({ item, correct: true })), ...learn.map((item) => ({ item, correct: false }))],
+      known: know,
+    });
+  }, [done, know, learn, accent, clock]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (idx >= deck.length) return;
@@ -118,7 +136,6 @@ export function Vocabulary() {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
-  const done = idx >= deck.length;
 
   return (
     <div className="shell-wide pt-6 sm:pt-10">
@@ -138,27 +155,30 @@ export function Vocabulary() {
           </span>
         </div>
         <div className="relative h-[440px]">
-          {done ? (
+          {deck.length === 0 ? (
+            <div className="flex h-full items-center justify-center rounded-[36px] bg-white p-8 text-center text-mute ring-1 ring-night/[0.06]">No words in this set yet.</div>
+          ) : done ? (
             <motion.div initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} className="flex h-full flex-col items-center justify-center gap-4 rounded-[36px] bg-white p-8 text-center ring-1 ring-night/[0.06]">
               <Mascot accent={accent} mood="grin" size={120} bob />
               <p className="display-tight text-[32px]">Deck done</p>
               <p className="text-mute">
                 {know.length} you know · {learn.length} still learning
               </p>
+              {learn.length > 0 && <p className="text-[14px] text-mute">The ones you&apos;re still learning are in your revision now.</p>}
               <div className="flex flex-wrap justify-center gap-2">
-                {learn.length > 0 && (
-                  <Button
-                    variant="accent"
-                    onClick={() => {
-                      setIdx(0);
-                      setKnow([]);
-                      setLearn([]);
-                    }}
-                    icon="replay"
-                  >
-                    Practise {learn.length} again
-                  </Button>
-                )}
+                <Button
+                  variant="accent"
+                  onClick={() => {
+                    setIdx(0);
+                    setKnow([]);
+                    setLearn([]);
+                    sent.current = false;
+                    clock.restart();
+                  }}
+                  icon="replay"
+                >
+                  Go again
+                </Button>
                 <Button variant="light" onClick={() => setSet(sets[(sets.indexOf(set) + 1) % sets.length])}>
                   Next set
                 </Button>

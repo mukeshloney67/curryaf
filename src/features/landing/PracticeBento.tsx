@@ -1,12 +1,14 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ACCENTS, type AccentId } from "@/design/accents";
-import { fakeScores, LiveWave, PlayButton, scoreTone, useKaraoke, usePlayback, useRecorder, Waveform } from "@/design/audio";
+import { LiveWave, PlayButton, scoreTone, useKaraoke, Waveform } from "@/design/audio";
+import { scoreSpeech } from "@/content/scoring";
+import { useMic, useSpeech } from "@/lib/speech";
 import { Icon, type IconName } from "@/design/icons";
 import { Segmented } from "@/design/ui";
-import { EXPRESSIONS, PRONUNCIATION } from "@/mock/content";
+import { EXPRESSIONS, PRONUNCIATION } from "@/content/library";
 import { useLandingAccent } from "./Hero";
 
 function Tile({ icon, title, body, children, className = "", dark = false }: { icon: IconName; title: string; body: string; children: ReactNode; className?: string; dark?: boolean }) {
@@ -27,14 +29,13 @@ function Tile({ icon, title, body, children, className = "", dark = false }: { i
 /* Speaking: the immersive mic */
 function SpeakDemo({ accent }: { accent: AccentId }) {
   const phrase = accent === "uk" ? "Could I get a flat white, please?" : accent === "us" ? "Can I get a cold brew to go?" : "Could I grab a flat white, thanks?";
-  const rec = useRecorder({ maxMs: 3800 });
-  const [attempt, setAttempt] = useState(0);
-  const scores = fakeScores(phrase, attempt);
+  const rec = useMic({ accent, maxMs: 6000 });
+  const result = useMemo(() => (rec.state === "done" && rec.transcript ? scoreSpeech(phrase, rec.transcript, rec.confidence) : null), [rec.state, rec.transcript, rec.confidence, phrase]);
   return (
     <div className="flex flex-1 flex-col items-center justify-between gap-6 text-center">
       <p className="voice max-w-[16ch] text-[clamp(30px,3.2vw,42px)] leading-tight" style={accent === "us" ? { fontSize: "clamp(36px,3.8vw,50px)" } : accent === "au" ? { fontSize: "clamp(24px,2.6vw,34px)" } : undefined}>
         {phrase.split(" ").map((w, i) => {
-          const t = rec.state === "done" ? scoreTone(scores[i].score) : null;
+          const t = result ? scoreTone(result.words[i]?.score ?? 0) : null;
           return (
             <span key={i} className={t === "good" ? "text-[#43d39a]" : t ? "text-au underline decoration-wavy decoration-2 underline-offset-4" : ""}>
               {w}{" "}
@@ -43,13 +44,25 @@ function SpeakDemo({ accent }: { accent: AccentId }) {
         })}
       </p>
       <div className="h-[72px] w-full">
-        {rec.state === "listening" ? <LiveWave levels={rec.levels} height={72} color="var(--accent)" /> : rec.state === "thinking" ? <p className="pt-6 text-sm text-white/70">Checking how that sounded…</p> : rec.state === "done" ? <p className="pt-5 text-[15px] text-white/80">Green landed. Yellow needs one more go. <span className="text-white/50">(Simulated)</span></p> : <p className="pt-6 text-sm text-white/60">Tap the mic and read it out loud.</p>}
+        {rec.state === "listening" ? (
+          <LiveWave levels={rec.levels} height={72} color="var(--accent)" />
+        ) : rec.state === "thinking" ? (
+          <p className="pt-6 text-sm text-white/70">Checking how that sounded…</p>
+        ) : result ? (
+          <p className="pt-5 text-[15px] text-white/80">Green landed. Yellow needs one more go.</p>
+        ) : rec.state === "error" || rec.state === "done" ? (
+          <p className="pt-4 text-sm text-white/70">{rec.error ?? "This browser can't check speech. Try Chrome, Edge or Safari."}</p>
+        ) : (
+          <p className="pt-6 text-sm text-white/60">Tap the mic and read it out loud.</p>
+        )}
       </div>
       <motion.button
         type="button"
         onClick={() => {
-          if (rec.state === "done") setAttempt((a) => a + 1);
-          rec.toggle();
+          if (rec.state === "done" || rec.state === "error") {
+            rec.reset();
+            setTimeout(rec.start, 30);
+          } else rec.toggle();
         }}
         aria-label={rec.state === "listening" ? "Stop recording" : "Start recording"}
         whileTap={{ scale: 0.92 }}
@@ -115,7 +128,7 @@ function ListenDemo({ accent }: { accent: AccentId }) {
   const [speed, setSpeed] = useState("1");
   const [tx, setTx] = useState(true);
   const line = accent === "au" ? "Hey, you keen for the beach this arvo?" : accent === "us" ? "Your flight will now depart from gate B12." : "Alright? What can I get you?";
-  const p = usePlayback(3200, Number(speed));
+  const p = useSpeech(line, accent, Number(speed));
   const k = useKaraoke(line, p.progress, p.playing);
   return (
     <div className="flex flex-1 flex-col gap-4">

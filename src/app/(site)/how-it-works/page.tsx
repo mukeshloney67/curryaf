@@ -31,7 +31,7 @@ export default function HowItWorksPage() {
         <LessonKinds />
       </Block>
 
-      <Block id="path" title="One path per accent, beginner to fluent" sub="Each accent has five stages that line up with common CEFR levels. Take a quick placement when you start, or begin at the beginning.">
+      <Block id="path" title="One path per accent, beginner to fluent" sub="Each accent has five stages that line up with common CEFR levels. Tell us your level when you start and your path begins at the right stage.">
         <PathStages />
       </Block>
 

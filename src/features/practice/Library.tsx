@@ -4,30 +4,30 @@ import Link from "next/link";
 import { useState } from "react";
 import { ACCENTS } from "@/design/accents";
 import { Icon, type IconName } from "@/design/icons";
-import { Chip, DemoTag, ProgressBar } from "@/design/ui";
-import { CLIPS, EXPRESSIONS, GRAMMAR, PRONUNCIATION, SCENARIOS, WORDS } from "@/mock/content";
-import { LEARNER } from "@/mock/learning";
-import { useProto } from "@/prototype/store";
+import { Chip, ProgressBar } from "@/design/ui";
+import { useApi } from "@/lib/api";
+import { useContent } from "@/lib/session";
+import type { Content, PracticeData } from "@/lib/types";
 import { useAppAccent } from "../app/accent";
 import { AccentPick } from "./common";
 import { KineticText } from "@/design/kinetic";
 
-type Mode = { href: string; title: string; body: string; icon: IconName; count: (a: string) => string; skill: keyof typeof LEARNER.skills; group: "Speak" | "Listen" | "Words" };
+type Mode = { href: string; title: string; body: string; icon: IconName; count: (a: string, c: Content) => string; skill: keyof PracticeData["skills"]; group: "Speak" | "Listen" | "Words" };
 
 const MODES: Mode[] = [
-  { href: "/practice/speaking", title: "Speaking", body: "Say real phrases and see which words landed.", icon: "mic", count: (a) => `${EXPRESSIONS.filter((e) => e.accent === a).length} phrases`, skill: "Speaking", group: "Speak" },
-  { href: "/practice/pronunciation", title: "Pronunciation", body: "Stress, vowels and tricky sounds, compared across accents.", icon: "wave", count: () => `${PRONUNCIATION.length} sounds`, skill: "Pronunciation", group: "Speak" },
-  { href: "/practice/conversation", title: "Conversations", body: "Role-play cafés, interviews and small talk.", icon: "chat", count: (a) => `${SCENARIOS.filter((s) => s.accent === a).length} scenarios`, skill: "Speaking", group: "Speak" },
-  { href: "/practice/listening", title: "Listening", body: "Real-life clips with speed control and transcripts.", icon: "headphones", count: (a) => `${CLIPS.filter((c) => c.accent === a).length} clips`, skill: "Listening", group: "Listen" },
-  { href: "/practice/vocabulary", title: "Flashcards", body: "Swipe through words with audio and examples.", icon: "cards", count: (a) => `${WORDS.filter((w) => w.accent === a).length} words`, skill: "Vocabulary", group: "Words" },
-  { href: "/practice/slang", title: "Slang & expressions", body: "What it means, how casual it is, when not to use it.", icon: "quote", count: (a) => `${EXPRESSIONS.filter((e) => e.accent === a).length} expressions`, skill: "Slang", group: "Words" },
-  { href: "/practice/grammar", title: "Grammar", body: "Quick patterns, including where accents differ.", icon: "book", count: () => `${GRAMMAR.length} patterns`, skill: "Grammar", group: "Words" },
+  { href: "/practice/speaking", title: "Speaking", body: "Say real phrases and see which words landed.", icon: "mic", count: (a, c) => `${c.phrases.filter((e) => e.accent === a).length} phrases`, skill: "Speaking", group: "Speak" },
+  { href: "/practice/pronunciation", title: "Pronunciation", body: "Stress, vowels and tricky sounds, compared across accents.", icon: "wave", count: (_a, c) => `${c.sounds.length} sounds`, skill: "Pronunciation", group: "Speak" },
+  { href: "/practice/conversation", title: "Conversations", body: "Role-play cafés, interviews and small talk.", icon: "chat", count: (a, c) => `${c.scenarios.filter((s) => s.accent === a).length} scenarios`, skill: "Speaking", group: "Speak" },
+  { href: "/practice/listening", title: "Listening", body: "Real-life clips with speed control and transcripts.", icon: "headphones", count: (a, c) => `${c.clips.filter((x) => x.accent === a).length} clips`, skill: "Listening", group: "Listen" },
+  { href: "/practice/vocabulary", title: "Flashcards", body: "Swipe through words with audio and examples.", icon: "cards", count: (a, c) => `${c.words.filter((w) => w.accent === a).length} words`, skill: "Vocabulary", group: "Words" },
+  { href: "/practice/slang", title: "Slang & expressions", body: "What it means, how casual it is, when not to use it.", icon: "quote", count: (a, c) => `${c.phrases.filter((e) => e.accent === a).length} expressions`, skill: "Slang", group: "Words" },
+  { href: "/practice/grammar", title: "Grammar", body: "Quick patterns, including where accents differ.", icon: "book", count: (_a, c) => `${c.grammar.length} patterns`, skill: "Grammar", group: "Words" },
 ];
 
 export function Library() {
   const accent = useAppAccent();
-  const s = useProto();
-  const fresh = s.fresh || s.sim.empty;
+  const content = useContent();
+  const { data } = useApi<PracticeData>("/api/practice");
   const [group, setGroup] = useState<"All" | Mode["group"]>("All");
   const list = MODES.filter((m) => group === "All" || m.group === group);
   return (
@@ -47,7 +47,7 @@ export function Library() {
           </span>
           <span className="flex-1">
             <span className="block text-xl font-semibold">Daily challenges</span>
-            <span className="block text-white/70">Four quick tasks, new every day. {fresh ? "0" : "2"} of 4 done.</span>
+            <span className="block text-white/70">Four quick tasks, new every day.{data ? ` ${data.challengesDone} of 4 done.` : ""}</span>
           </span>
           <Icon name="arrowRight" size={22} className="transition group-hover:translate-x-1" />
         </Link>
@@ -57,7 +57,9 @@ export function Library() {
           </span>
           <span className="flex-1">
             <span className="block text-xl font-semibold text-aura-deep">Personal revision</span>
-            <span className="block text-aura-deep/80">{fresh ? "Builds up as you practise." : "12 words and sounds you found tricky."}</span>
+            <span className="block text-aura-deep/80">
+              {!data ? "Words and sounds you found tricky." : data.due ? `${data.due} ${data.due === 1 ? "thing" : "things"} to revise today.` : "Nothing due. It builds up as you practise."}
+            </span>
           </span>
           <Icon name="arrowRight" size={22} className="text-aura-deep transition group-hover:translate-x-1" />
         </Link>
@@ -71,11 +73,15 @@ export function Library() {
             </Chip>
           ))}
         </div>
-        {!fresh && <DemoTag />}
+        {data?.conversationsLeft != null && (
+          <p className="text-sm font-semibold text-mute">
+            {data.conversationsLeft} of 3 free conversations left today
+          </p>
+        )}
       </div>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {list.map((m) => {
-          const acc = fresh ? 0 : LEARNER.skills[m.skill];
+          const acc = data?.skills[m.skill] ?? null;
           return (
             <li key={m.href}>
               <Link href={m.href} className="group flex h-full flex-col gap-4 rounded-[28px] bg-white p-6 ring-1 ring-night/[0.06] transition hover:-translate-y-1 hover:shadow-lift">
@@ -83,15 +89,15 @@ export function Library() {
                   <span className="inline-flex size-14 items-center justify-center rounded-[20px] bg-accent-tint text-accent-deep transition group-hover:bg-accent group-hover:text-on-accent">
                     <Icon name={m.icon} size={26} />
                   </span>
-                  <span className="text-sm font-semibold text-mute">{m.count(accent)}</span>
+                  <span className="text-sm font-semibold text-mute">{m.count(accent, content)}</span>
                 </div>
                 <div>
                   <h2 className="text-xl font-semibold">{m.title}</h2>
                   <p className="mt-1 text-[15px] text-mute">{m.body}</p>
                 </div>
                 <div className="mt-auto flex items-center gap-3 text-sm font-semibold text-mute">
-                  <ProgressBar value={acc} height={6} label={`${m.title} accuracy`} />
-                  <span className="shrink-0 tabular">{fresh ? "New" : `${Math.round(acc * 100)}%`}</span>
+                  <ProgressBar value={acc ?? 0} height={6} label={`${m.title} accuracy`} />
+                  <span className="shrink-0 tabular">{acc === null ? "New" : `${Math.round(acc * 100)}%`}</span>
                 </div>
               </Link>
             </li>

@@ -1,6 +1,6 @@
-import { SiteProviders } from "@/prototype/SiteProviders";
+import { SiteProviders } from "@/lib/providers";
 
-/** The redesigned CurryAF: public site, signed-in app and practice screens. Phase 1 prototype. */
+/** CurryAF: the public site, sign-in, and the signed-in app. */
 export default function SiteLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <div className="site-root">

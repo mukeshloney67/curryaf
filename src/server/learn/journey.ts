@@ -4,7 +4,8 @@
  * Lessons open in order. The learner's level (from onboarding) decides the unit they start in;
  * earlier units stay open to dip into but aren't required. The first lesson not yet done from the
  * starting unit on is "current"; the three after it are open too ("next"); the rest are locked.
- * Plus lessons follow the same order but need Plus to play.
+ * Plus lessons are bonuses: they never hold up the path (they're never "current"), they open for
+ * Plus members once the path reaches them, and stay locked on Free.
  */
 import { and, asc, eq } from "drizzle-orm";
 import type { AccentId } from "@/design/accents";
@@ -12,6 +13,7 @@ import { LEVEL_START, STAGES, type Lesson, type LessonStatus, type Unit } from "
 import { db } from "../db";
 import { lessonProgress, lessons, units } from "../db/schema";
 import type { Learner } from "../http";
+import { currentPlan, isPlus } from "../plans";
 
 type LessonRow = typeof lessons.$inferSelect;
 type UnitRow = typeof units.$inferSelect;
@@ -30,16 +32,19 @@ async function progress(userId: string) {
 }
 
 /** Statuses for every lesson of one accent, in journey order. */
-function statuses(us: UnitRow[], ls: LessonRow[], done: Map<string, { stars: number }>, startStage: number) {
+function statuses(us: UnitRow[], ls: LessonRow[], done: Map<string, { stars: number }>, startStage: number, plus: boolean) {
   const ordered = us.flatMap((u) => ls.filter((l) => l.unitId === u.id).map((l) => ({ l, u })));
   const startAt = ordered.findIndex(({ u }) => u.stage >= startStage);
   const from = startAt < 0 ? 0 : startAt;
-  const currentAt = ordered.findIndex(({ l }, i) => i >= from && !done.has(l.id));
+  const currentAt = ordered.findIndex(({ l }, i) => i >= from && !done.has(l.id) && !l.plus);
   const status = new Map<string, LessonStatus>();
   ordered.forEach(({ l }, i) => {
     if (done.has(l.id)) status.set(l.id, "done");
     else if (i === currentAt) status.set(l.id, "current");
-    else if (i < from || (currentAt >= 0 && i > currentAt && i <= currentAt + OPEN_AHEAD)) status.set(l.id, "next");
+    else if (l.plus && !plus) status.set(l.id, "locked");
+    else if (i < from) status.set(l.id, "next");
+    // Bonus lessons the path has passed (or every remaining one, once the path is finished) are open.
+    else if (currentAt < 0 ? l.plus : i < currentAt || i <= currentAt + OPEN_AHEAD) status.set(l.id, "next");
     else status.set(l.id, "locked");
   });
   return { ordered, status, current: currentAt >= 0 ? ordered[currentAt] : null };
@@ -51,10 +56,9 @@ function lessonView(l: LessonRow, u: UnitRow, status: LessonStatus, stars?: numb
 
 /** One accent's units with lesson statuses, plus the lesson to continue with. */
 export async function journey(l: Learner, accent: AccentId) {
-  const { us, ls } = await load(accent);
-  const done = await progress(l.user.id);
+  const [{ us, ls }, done, plan] = await Promise.all([load(accent), progress(l.user.id), currentPlan(l.user.id)]);
   const start = LEVEL_START[l.learner.level] ?? 0;
-  const { status, current } = statuses(us, ls, done, accent === l.learner.accent ? start : 0);
+  const { status, current } = statuses(us, ls, done, accent === l.learner.accent || l.learner.exploreAll ? start : 0, isPlus(plan));
   const unitsOut: Unit[] = us.map((u) => {
     const list = ls.filter((x) => x.unitId === u.id).map((x) => lessonView(x, u, status.get(x.id) ?? "locked", done.get(x.id)?.stars));
     return { id: u.id, n: u.position, accent: u.accent, title: u.title, blurb: u.blurb, stage: STAGES[u.stage] ?? STAGES[0], lessons: list, done: list.filter((x) => x.status === "done").length };

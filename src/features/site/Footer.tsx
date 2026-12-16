@@ -37,7 +37,7 @@ export function Footer() {
       <RisoWordmark />
       <div className="shell-wide flex flex-wrap items-center justify-between gap-3 border-t border-night/10 py-5 text-[13px] text-mute">
         <span>© 2026 CurryAF</span>
-        <span>Design prototype. Sample content only.</span>
+        <span>Learn Australian, British and American English</span>
       </div>
     </footer>
   );

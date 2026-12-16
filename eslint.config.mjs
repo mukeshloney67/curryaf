@@ -13,6 +13,8 @@ const eslintConfig = [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
   // Copy is full of apostrophes ("it's giving", "don't"); escaping them all hurts readability.
   { rules: { "react/no-unescaped-entities": "off" } },
+  // A leading underscore marks a value that's left out on purpose (e.g. `const { id: _id, ...rest } = x`).
+  { rules: { "@typescript-eslint/no-unused-vars": ["warn", { varsIgnorePattern: "^_", argsIgnorePattern: "^_", destructuredArrayIgnorePattern: "^_" }] } },
   {
     ignores: [
       "node_modules/**",

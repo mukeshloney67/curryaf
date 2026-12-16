@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -9,10 +8,16 @@ import { AccentBadge, LogoMark, Mascot } from "@/design/brand";
 import { Icon, type IconName } from "@/design/icons";
 import { Confetti } from "@/design/overlay";
 import { Scene } from "@/design/scenes";
-import { Button, IconButton, ProgressBar } from "@/design/ui";
-import { STAGES, unitsFor } from "@/mock/learning";
-import { setProto, useProto, type Goal, type Level } from "@/prototype/store";
+import { Button, Field, IconButton, ProgressBar } from "@/design/ui";
+import { LEVEL_START, STAGES, UNIT_SEEDS } from "@/content/curriculum";
 import { KineticText } from "@/design/kinetic";
+import { toast } from "@/design/overlay";
+import { api, errorText, refreshAll } from "@/lib/api";
+import { useMe } from "@/lib/session";
+import type { AccentPageData, Me } from "@/lib/types";
+
+export type Goal = "confidence" | "pronunciation" | "natives" | "abroad" | "work" | "travel" | "everyday" | "fun";
+export type Level = "beginner" | "elementary" | "intermediate" | "upper" | "advanced" | "unsure";
 
 export const GOALS: { id: Goal; label: string; aim: string; icon: IconName }[] = [
   { id: "confidence", label: "Speak with confidence", aim: "speaking with confidence", icon: "mic" },
@@ -31,7 +36,7 @@ export const LEVELS: { id: Level; label: string; desc: string; bars: number; sta
   { id: "intermediate", label: "Intermediate", desc: "I get by in most everyday situations.", bars: 3, stage: 2 },
   { id: "upper", label: "Upper intermediate", desc: "I'm comfortable but want to sound natural.", bars: 4, stage: 3 },
   { id: "advanced", label: "Advanced", desc: "I'm fluent and want the local touch.", bars: 5, stage: 4 },
-  { id: "unsure", label: "Not sure", desc: "Start me with a 2-minute placement check.", bars: 0, stage: 0 },
+  { id: "unsure", label: "Not sure", desc: "Start at the beginning. Lessons you find easy go quickly.", bars: 0, stage: 0 },
 ];
 
 export const MINUTES: { m: 5 | 10 | 15 | 30; label: string; desc: string }[] = [
@@ -121,8 +126,13 @@ function Journey({ accent, start, all }: { accent: AccentId; start: number; all:
 /* ── Flow ──────────────────────────────────────────────────────────────── */
 
 export function Onboarding({ initial }: { initial: AccentId | null }) {
-  const s = useProto();
+  const { signedIn, mutate } = useMe();
   const router = useRouter();
+  const needsName = !!signedIn && !signedIn.user.name;
+  const first = signedIn?.user.name.trim().split(/\s+/)[0] ?? "";
+  const [name, setName] = useState("");
+  const [nameErr, setNameErr] = useState("");
+  const [busy, setBusy] = useState(false);
   const reduce = useReducedMotion();
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
@@ -147,11 +157,37 @@ export function Onboarding({ initial }: { initial: AccentId | null }) {
   const ink: AccentId | "all" = accent ?? "all";
   const main: AccentId = accent && accent !== "all" ? accent : "uk";
   const lv = LEVELS.find((l) => l.id === level) ?? LEVELS[0];
-  const startUnit = unitsFor(main, true)[lv.stage];
+  const startUnit = UNIT_SEEDS[main][LEVEL_START[lv.id] ?? 0] ?? UNIT_SEEDS[main][0];
 
-  const finish = (to: "lesson" | "home") => {
-    setProto({ accent: main, exploreAll: accent === "all", goal: goal ?? "confidence", level: level ?? "unsure", minutes: minutes ?? 10, fresh: true });
-    router.push(to === "lesson" ? `/play/${startUnit.lessons[0].id}` : "/home");
+  /** Saves the answers (creating the learner the first time), then opens the first lesson or home. */
+  const finish = async (to: "lesson" | "home", skip = false) => {
+    if (busy) return;
+    if (!skip && needsName && !name.trim()) {
+      setNameErr("Tell us what to call you.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const next = await api<Me>("/api/onboarding", {
+        body: {
+          name: name.trim() || undefined,
+          accent: main,
+          exploreAll: accent === "all",
+          goal: goal ?? "everyday",
+          level: level ?? "unsure",
+          minutes: minutes ?? 10,
+        },
+      });
+      await mutate(next, { revalidate: false });
+      refreshAll("/api/");
+      if (to === "lesson") {
+        const j = await api<AccentPageData>(`/api/journey/${main}`).catch(() => null);
+        router.push(j?.journey.current ? `/play/${j.journey.current.id}` : "/home");
+      } else router.push("/home");
+    } catch (e) {
+      toast(errorText(e));
+      setBusy(false);
+    }
   };
 
   return (
@@ -180,7 +216,7 @@ export function Onboarding({ initial }: { initial: AccentId | null }) {
               id={`ob-${step}`}
               trigger="mount"
               pace="title"
-              text={step === 4 ? (s.name ? `Here's your path, ${s.name}` : "Here's your path") : STEP_TITLES[step]}
+              text={step === 4 ? (first ? `Here's your path, ${first}` : "Here's your path") : STEP_TITLES[step]}
               className="display-tight text-[clamp(34px,5vw,60px)]"
             />
 
@@ -313,11 +349,27 @@ export function Onboarding({ initial }: { initial: AccentId | null }) {
               <>
                 <p className="mt-3 max-w-[56ch] text-[17px] text-night/75">
                   {accent === "all" ? "A mix of all three accents" : ACCENTS[main].long}, {minutes} minutes a day, built around{" "}
-                  {GOALS.find((g) => g.id === goal)?.aim}. {level === "unsure" ? "We'll start with a quick placement check." : `You start at ${STAGES[lv.stage].name}.`}
+                  {GOALS.find((g) => g.id === goal)?.aim}. {level === "unsure" ? "You start at the beginning and can move through quickly." : `You start at ${STAGES[lv.stage].name}.`}
                 </p>
                 <div className="mt-6 rounded-[32px] bg-white p-3 sm:p-6">
                   <Journey accent={main} start={lv.stage} all={accent === "all"} />
                 </div>
+                {needsName && (
+                  <div className="mt-6 max-w-[420px]">
+                    <Field
+                      label="What should we call you?"
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setNameErr("");
+                      }}
+                      error={nameErr}
+                      maxLength={40}
+                      autoComplete="given-name"
+                      hint="Shown in leagues. You can change it later."
+                    />
+                  </div>
+                )}
                 <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
                   {[
                     ["First unit", startUnit.title, "book"],
@@ -343,20 +395,20 @@ export function Onboarding({ initial }: { initial: AccentId | null }) {
         <div className="shell flex items-center justify-between gap-4 py-4">
           {step < 4 ? (
             <>
-              <Link href="/home" onClick={() => setProto({ fresh: true })} className="text-[15px] font-semibold text-mute underline-offset-4 hover:underline">
+              <button type="button" onClick={() => finish("home", true)} disabled={busy} className="min-h-11 text-[15px] font-semibold text-mute underline-offset-4 hover:underline">
                 Skip for now
-              </Link>
+              </button>
               <Button size="lg" disabled={!can} onClick={() => go(step + 1)} iconRight="arrowRight">
                 {step === 3 ? "Build my path" : "Continue"}
               </Button>
             </>
           ) : (
             <>
-              <Button variant="ghost" size="lg" onClick={() => finish("home")}>
+              <Button variant="ghost" size="lg" onClick={() => finish("home")} disabled={busy}>
                 Go to home
               </Button>
-              <Button size="lg" variant={accent === "all" ? "primary" : "accent"} onClick={() => finish("lesson")} icon="play">
-                {level === "unsure" ? "Start placement" : "Start first lesson"}
+              <Button size="lg" variant={accent === "all" ? "primary" : "accent"} onClick={() => finish("lesson")} icon="play" disabled={busy}>
+                {busy ? "Setting up…" : "Start first lesson"}
               </Button>
             </>
           )}

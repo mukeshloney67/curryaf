@@ -6,12 +6,12 @@ import { ACCENTS, type AccentId } from "@/design/accents";
 import { ClipPlayer } from "@/design/audio";
 import { Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
-import { toast } from "@/design/overlay";
 import { ParallaxBox, Scene } from "@/design/scenes";
-import { ButtonLink, DemoTag, IconButton, ProgressRing, Tag } from "@/design/ui";
-import { CLIPS, EXPRESSIONS, SCENARIOS } from "@/mock/content";
-import { TRACKS, currentLesson, unitsFor } from "@/mock/learning";
-import { setProto, toggleSaved, useProto } from "@/prototype/store";
+import { ButtonLink, IconButton, ProgressRing, Tag } from "@/design/ui";
+import { useApi } from "@/lib/api";
+import { useLearner, useSaved, useSetAccent } from "@/lib/session";
+import type { AccentPageData } from "@/lib/types";
+import { Loadable, PageSkeleton } from "../Loadable";
 import { Roadmap } from "../roadmap/Roadmap";
 import { KineticText } from "@/design/kinetic";
 
@@ -33,31 +33,48 @@ const CULTURE: Record<AccentId, [string, string][]> = {
   ],
 };
 
-export function AccentPage({ id }: { id: AccentId }) {
-  const A = ACCENTS[id];
-  const s = useProto();
-  const fresh = s.fresh || s.sim.empty;
-  const units = unitsFor(id, fresh);
-  const cur = currentLesson(id, fresh);
-  const T = TRACKS[id];
-  const pct = fresh ? 0 : T.done / T.total;
-  const unit = cur?.unit ?? units[0];
-  const saved = s.saved.includes(`phrase-${id}`);
-  const exprs = EXPRESSIONS.filter((e) => e.accent === id).slice(0, 6);
-  const clip = CLIPS.find((c) => c.accent === id)!;
-  const scenes = SCENARIOS.filter((c) => c.accent === id).slice(0, 2);
-
-  // Visiting an accent page makes it the current accent.
+/** Visiting an accent page makes it the current accent. */
+function useVisit(id: AccentId) {
+  const { learner } = useLearner();
+  const setAccent = useSetAccent();
   useEffect(() => {
-    if (s.accent !== id) setProto({ accent: id });
-  }, [id, s.accent]);
+    if (learner.accent !== id) setAccent(id);
+  }, [id, learner.accent, setAccent]);
+}
+
+export function AccentPage({ id }: { id: AccentId }) {
+  useVisit(id);
+  const { data, error, mutate } = useApi<AccentPageData>(`/api/journey/${id}`);
+  return (
+    <Loadable data={data} error={error} retry={() => mutate()} skeleton={<PageSkeleton />}>
+      {(d) => <AccentView id={id} d={d} />}
+    </Loadable>
+  );
+}
+
+function AccentView({ id, d }: { id: AccentId; d: AccentPageData }) {
+  const A = ACCENTS[id];
+  const { isSaved, toggle } = useSaved();
+  const j = d.journey;
+  const units = j.units;
+  const cur = j.current && j.currentUnit ? { lesson: j.current, unit: j.currentUnit } : null;
+  const fresh = j.done === 0;
+  const T = d.track;
+  const pct = j.pct;
+  const unit = cur?.unit ?? units.find((u) => u.done < u.lessons.length) ?? units[units.length - 1];
+  const pod = d.phraseOfDay;
+  const saved = pod ? isSaved(pod.id) : false;
+  const exprs = d.phrases;
+  const clip = d.clip;
+  const scenes = d.scenarios;
+  if (!unit) return <p className="shell py-20 text-center text-mute">This accent&apos;s lessons are on their way.</p>;
 
   return (
     <div data-accent={id}>
       <section aria-labelledby="accent-title" className="grain relative overflow-hidden bg-accent-tint">
         <div className="shell-wide grid grid-cols-1 items-center gap-8 py-8 sm:py-12 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
           <div className="relative z-[1]">
-            <p className="text-[15px] font-semibold text-accent-deep">{fresh ? "Your new path" : `Stage ${unit.stage.cefr} · ${unit.stage.name}`}</p>
+            <p className="text-[15px] font-semibold text-accent-deep">{fresh ? "Your new path" : `Stage ${unit.stage.cefr}: ${unit.stage.name}`}</p>
             <KineticText
               key={id}
               as="h1"
@@ -72,15 +89,16 @@ export function AccentPage({ id }: { id: AccentId }) {
                 <span className="text-xl font-bold tabular">{Math.round(pct * 100)}%</span>
               </ProgressRing>
               <div>
-                <p className="font-semibold">{fresh ? "0 of 50 lessons" : `${T.done} of ${T.total} lessons`}</p>
-                <p className="text-sm text-mute">{fresh ? "Five units, beginner to local" : `${T.words} words · ${T.speakingMins} speaking minutes`}</p>
-                {!fresh && <DemoTag className="mt-1.5" />}
+                <p className="font-semibold">
+                  {j.done} of {j.total} lessons
+                </p>
+                <p className="text-sm text-mute">{fresh ? `${units.length} units, beginner to local` : `${T.words} words · ${T.speakingMins} speaking minutes`}</p>
               </div>
             </div>
             {cur && (
               <div className="mt-7 flex flex-wrap items-center gap-4">
                 <ButtonLink href={`/play/${cur.lesson.id}`} variant="accent" size="lg" icon="play">
-                  {fresh ? "Start lesson 1" : `Continue: ${cur.lesson.title}`}
+                  {fresh ? "Start your first lesson" : `Continue: ${cur.lesson.title}`}
                 </ButtonLink>
                 <Link href={`${A.href}/roadmap`} className="text-[15px] font-semibold underline decoration-2 underline-offset-4">
                   Full roadmap
@@ -106,46 +124,48 @@ export function AccentPage({ id }: { id: AccentId }) {
           <div className="mb-6 flex items-end justify-between gap-3">
             <h2 className="display-tight text-[28px]">{fresh ? "Your first unit" : "This unit"}</h2>
             <Link href={`${A.href}/roadmap`} className="inline-flex min-h-10 items-center gap-1 text-[15px] font-semibold underline decoration-2 underline-offset-4">
-              All 5 units
+              All {units.length} units
             </Link>
           </div>
           <Roadmap units={[unit]} accent={id} />
-          {units[unit.n] && (
-            <div className="mt-8 flex items-center gap-4 rounded-[24px] border-2 border-dashed border-night/12 p-5">
-              <Icon name="lock" size={22} className="text-faint" />
-              <div className="flex-1">
-                <p className="text-sm font-semibold text-mute">Up next · Unit {unit.n + 1}</p>
-                <p className="font-semibold">{units[unit.n].title}</p>
-              </div>
-              <Tag tone="mist">
-                {units[unit.n].stage.cefr}
-              </Tag>
-            </div>
-          )}
+          {(() => {
+            const after = units[units.indexOf(unit) + 1];
+            return (
+              after && (
+                <div className="mt-8 flex items-center gap-4 rounded-[24px] border-2 border-dashed border-night/12 p-5">
+                  <Icon name="lock" size={22} className="text-faint" />
+                  <div className="flex-1">
+                    <p className="text-sm font-semibold text-mute">Up next: Unit {after.n}</p>
+                    <p className="font-semibold">{after.title}</p>
+                  </div>
+                  <Tag tone="mist">{after.stage.cefr}</Tag>
+                </div>
+              )
+            );
+          })()}
         </div>
 
         <aside className="flex flex-col gap-5 lg:sticky lg:top-28 lg:self-start" aria-label={`${A.name} extras`}>
-          <section aria-labelledby="pod" className="rounded-[28px] bg-white p-5 ring-1 ring-night/[0.06]">
-            <div className="flex items-start justify-between gap-3">
-              <h2 id="pod" className="text-sm font-semibold text-mute">
-                Phrase of the day
-              </h2>
-              <IconButton
-                icon="bookmark"
-                label={saved ? "Remove from saved" : "Save phrase"}
-                aria-pressed={saved}
-                onClick={() => {
-                  toggleSaved(`phrase-${id}`);
-                  toast(saved ? "Removed from saved words" : "Saved to your words", { icon: "bookmark" });
-                }}
-                className={saved ? "text-accent-deep [&_svg]:fill-current" : ""}
-              />
-            </div>
-            <p className="voice mt-1 text-[clamp(28px,3vw,36px)] leading-tight">{A.sample.text}</p>
-            <p className="mt-2 text-[15px] text-night/75">{A.sample.meaning}</p>
-            <p className="mt-1 text-sm text-mute">{A.sample.ipa}</p>
-            <ClipPlayer text={A.sample.text} className="mt-4" />
-          </section>
+          {pod && (
+            <section aria-labelledby="pod" className="rounded-[28px] bg-white p-5 ring-1 ring-night/[0.06]">
+              <div className="flex items-start justify-between gap-3">
+                <h2 id="pod" className="text-sm font-semibold text-mute">
+                  Phrase of the day
+                </h2>
+                <IconButton
+                  icon="bookmark"
+                  label={saved ? "Remove from saved" : "Save phrase"}
+                  aria-pressed={saved}
+                  onClick={() => toggle(pod.id)}
+                  className={saved ? "text-accent-deep [&_svg]:fill-current" : ""}
+                />
+              </div>
+              <p className="voice mt-1 text-[clamp(28px,3vw,36px)] leading-tight">{pod.text}</p>
+              <p className="mt-2 text-[15px] text-night/75">{pod.meaning}</p>
+              <p className="mt-1 text-sm text-mute">“{pod.example}”</p>
+              <ClipPlayer text={pod.example || pod.text} accent={id} className="mt-4" />
+            </section>
+          )}
 
           <section aria-labelledby="locals" className="rounded-[28px] bg-white p-5 ring-1 ring-night/[0.06]">
             <div className="flex items-center justify-between">
@@ -159,7 +179,7 @@ export function AccentPage({ id }: { id: AccentId }) {
             <ul className="mt-3 flex flex-wrap gap-2">
               {exprs.map((e) => (
                 <li key={e.id}>
-                  <Link href={`/practice/slang?e=${e.id}`} className="inline-flex min-h-10 items-center rounded-full bg-accent-tint px-4 text-[15px] font-semibold text-accent-deep transition hover:bg-accent hover:text-on-accent">
+                  <Link href={`/practice/slang?item=${encodeURIComponent(e.id)}`} className="inline-flex min-h-10 items-center rounded-full bg-accent-tint px-4 text-[15px] font-semibold text-accent-deep transition hover:bg-accent hover:text-on-accent">
                     {e.text}
                   </Link>
                 </li>
@@ -185,7 +205,8 @@ export function AccentPage({ id }: { id: AccentId }) {
             <h2 id="more" className="sr-only">
               Practise in {A.long}
             </h2>
-            <Link href={`/practice/listening?clip=${clip.id}`} className="flex items-center gap-4 rounded-[24px] bg-white p-4 ring-1 ring-night/[0.06] transition hover:-translate-y-0.5">
+            {clip && (
+            <Link href={`/practice/listening?item=${encodeURIComponent(clip.id)}`} className="flex items-center gap-4 rounded-[24px] bg-white p-4 ring-1 ring-night/[0.06] transition hover:-translate-y-0.5">
               <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-accent-tint text-accent-deep">
                 <Icon name="headphones" size={22} />
               </span>
@@ -195,8 +216,9 @@ export function AccentPage({ id }: { id: AccentId }) {
               </span>
               <Icon name="chevronRight" size={18} className="text-faint" />
             </Link>
+            )}
             {scenes.map((c) => (
-              <Link key={c.id} href={`/practice/conversation?s=${c.id}`} className="flex items-center gap-4 rounded-[24px] bg-white p-4 ring-1 ring-night/[0.06] transition hover:-translate-y-0.5">
+              <Link key={c.id} href={`/practice/conversation?scenario=${encodeURIComponent(c.id)}`} className="flex items-center gap-4 rounded-[24px] bg-white p-4 ring-1 ring-night/[0.06] transition hover:-translate-y-0.5">
                 <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-accent-tint text-accent-deep">
                   <Icon name="chat" size={22} />
                 </span>
@@ -215,13 +237,20 @@ export function AccentPage({ id }: { id: AccentId }) {
 }
 
 export function RoadmapPage({ id }: { id: AccentId }) {
+  const { data, error, mutate } = useApi<AccentPageData>(`/api/journey/${id}`);
+  return (
+    <Loadable data={data} error={error} retry={() => mutate()}>
+      {(d) => <RoadmapView id={id} units={d.journey.units} />}
+    </Loadable>
+  );
+}
+
+function RoadmapView({ id, units }: { id: AccentId; units: AccentPageData["journey"]["units"] }) {
   const A = ACCENTS[id];
-  const s = useProto();
-  const units = unitsFor(id, s.fresh || s.sim.empty);
   const LEGEND: Record<AccentId, string> = {
-    uk: "Your line runs through five units. Each station is a lesson.",
-    us: "Five routes, one road trip. Each exit is a lesson.",
-    au: "A coastal walk in five stretches. Each buoy is a lesson.",
+    uk: `Your line runs through ${units.length} units. Each station is a lesson.`,
+    us: `${units.length} routes, one road trip. Each exit is a lesson.`,
+    au: `A coastal walk in ${units.length} stretches. Each buoy is a lesson.`,
   };
   return (
     <div data-accent={id} className="shell pt-6 sm:pt-10">
@@ -229,7 +258,7 @@ export function RoadmapPage({ id }: { id: AccentId }) {
         <Icon name="arrowLeft" size={18} /> {A.long}
       </Link>
       <KineticText key={id} as="h1" trigger="mount" pace="title" text="Your roadmap" className={`voice mt-3 leading-[0.95] ${id === "us" ? "text-[clamp(48px,7vw,88px)] uppercase" : id === "au" ? "text-[clamp(36px,5vw,64px)]" : "text-[clamp(36px,8.5vw,80px)]"}`} />
-      <p className="mt-3 max-w-[52ch] text-[17px] text-night/75">{LEGEND[id]} Finish a unit&apos;s checkpoint to open the next.</p>
+      <p className="mt-3 max-w-[52ch] text-[17px] text-night/75">{LEGEND[id]} Lessons open in order; the next three are always open.</p>
       <div className="mt-10 max-w-[760px]">
         <Roadmap units={units} accent={id} />
       </div>

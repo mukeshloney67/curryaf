@@ -6,10 +6,9 @@ import { useEffect, useState } from "react";
 import { ACCENTS } from "@/design/accents";
 import { ClipPlayer } from "@/design/audio";
 import { Icon } from "@/design/icons";
-import { toast } from "@/design/overlay";
 import { Button, ButtonLink, Chip, Tag } from "@/design/ui";
-import { EXPRESSIONS, type Formality } from "@/mock/content";
-import { toggleSaved, useProto } from "@/prototype/store";
+import type { Formality } from "@/content/library";
+import { useContent, useSaved } from "@/lib/session";
 import { useAppAccent } from "../app/accent";
 import { PracticeHeader } from "./common";
 
@@ -39,16 +38,17 @@ export function FormalityMeter({ value }: { value: Formality }) {
 export function Slang() {
   const accent = useAppAccent();
   const params = useSearchParams();
-  const s = useProto();
+  const EXPRESSIONS = useContent().phrases;
+  const { isSaved, toggle } = useSaved();
   const [level, setLevel] = useState<Formality | "all">("all");
   const list = EXPRESSIONS.filter((e) => e.accent === accent && (level === "all" || e.formality === level));
-  const [id, setId] = useState<string | null>(params.get("e"));
+  const [id, setId] = useState<string | null>(params.get("item") ?? params.get("e"));
   useEffect(() => {
     const cur = EXPRESSIONS.find((e) => e.id === id);
-    if (!cur || cur.accent !== accent) setId(EXPRESSIONS.find((e) => e.accent === accent)!.id);
-  }, [accent, id]);
+    if (!cur || cur.accent !== accent) setId(EXPRESSIONS.find((e) => e.accent === accent)?.id ?? null);
+  }, [accent, id, EXPRESSIONS]);
   const e = EXPRESSIONS.find((x) => x.id === id && x.accent === accent) ?? list[0];
-  const saved = e ? s.saved.includes(e.id) : false;
+  const saved = e ? isSaved(e.id) : false;
 
   return (
     <div className="shell-wide pt-6 sm:pt-10">
@@ -81,7 +81,7 @@ export function Slang() {
                 >
                   <span className="voice flex-1 text-[22px] leading-tight">{x.text}</span>
                   <span className={`text-[12px] font-semibold ${x.id === e?.id ? "opacity-80" : "text-mute"}`}>{LABEL[x.formality]}</span>
-                  {s.saved.includes(x.id) && <Icon name="bookmark" size={16} filled className="[&_path]:fill-current" />}
+                  {isSaved(x.id) && <Icon name="bookmark" size={16} filled className="[&_path]:fill-current" />}
                 </button>
               </li>
             ))}
@@ -98,7 +98,7 @@ export function Slang() {
                   </h2>
                 </div>
               </div>
-              <ClipPlayer text={e.text} />
+              <ClipPlayer text={e.text} accent={accent} />
               <div>
                 <p className="text-sm font-semibold text-mute">Means</p>
                 <p className="text-xl font-semibold">{e.meaning}</p>
@@ -129,14 +129,11 @@ export function Slang() {
                   variant={saved ? "soft" : "accent"}
                   icon="bookmark"
                   aria-pressed={saved}
-                  onClick={() => {
-                    toggleSaved(e.id);
-                    toast(saved ? "Removed from saved words" : "Saved to your words", { icon: "bookmark" });
-                  }}
+                  onClick={() => toggle(e.id)}
                 >
                   {saved ? "Saved" : "Save"}
                 </Button>
-                <ButtonLink href="/practice/speaking" variant="light" icon="mic">
+                <ButtonLink href={`/practice/speaking?item=${encodeURIComponent(e.id)}`} variant="light" icon="mic">
                   Practise saying it
                 </ButtonLink>
               </div>

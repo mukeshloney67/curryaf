@@ -12,8 +12,8 @@ export const FAQS: { q: string; a: string; group: FaqGroup }[] = [
   { group: "Learning", q: "How does speaking feedback work?", a: "You record yourself saying a phrase and CurryAF highlights which words sounded natural and which need another go, with a tip for each. It's practice, not a test: try as many times as you like." },
   { group: "Learning", q: "Will this help with IELTS or TOEFL?", a: "CurryAF builds real-world speaking, listening and vocabulary, which supports any exam. It isn't an exam course, though, so pair it with official practice materials if you have a test coming up." },
   { group: "Learning", q: "How long does it take each day?", a: "You choose: 5, 10, 15 or 30 minutes. Ten minutes a day is the sweet spot for most people." },
-  { group: "Account", q: "Is it free?", a: "You can start for free with a daily set of lessons. CurryAF Plus will unlock unlimited practice, every conversation scenario and offline lessons. Pricing is still being finalised." },
-  { group: "Account", q: "Does it work offline?", a: "Downloaded lessons work without a connection, and your progress syncs when you're back online." },
+  { group: "Account", q: "Is it free?", a: "Yes. Every lesson in all three accents is free, apart from a few Plus bonus lessons, along with speaking feedback, daily challenges and leagues. Free includes 3 conversations and 10 revision cards a day; CurryAF Plus removes those limits and unlocks every scenario." },
+  { group: "Account", q: "Does it work offline?", a: "You need a connection to load lessons and save progress. If you drop offline mid-lesson, finish it and we'll save it when you're back." },
 ];
 
 /** Extra answers shown only on the FAQ page. */
@@ -21,9 +21,9 @@ export const MORE_FAQS: typeof FAQS = [
   { group: "Accents", q: "Can I switch accents or learn more than one?", a: "Yes. Switch from the accent bar at the top of the app (or the Accents button on your phone). Each accent keeps its own path, so nothing is lost when you hop between them." },
   { group: "Accents", q: "Which British, American or Australian accent do you teach?", a: "Widely understood, modern versions of each: the kind you hear on national TV, in cities and from younger speakers. Lessons point out common regional differences, so you'll recognise them when you hear them." },
   { group: "Learning", q: "Do I need headphones or a microphone?", a: "Your phone or laptop mic is enough. Headphones help in noisy places, and every clip has a transcript if you can't play sound." },
-  { group: "Learning", q: "What happens if I miss a day?", a: "Nothing dramatic. Streak freezes cover the odd missed day, and lessons pick up where you left off." },
+  { group: "Learning", q: "What happens if I miss a day?", a: "Your streak starts again from one, but your Aura, badges and lessons stay exactly where they were. Lessons pick up where you left off." },
   { group: "Account", q: "Can I use CurryAF on my phone and laptop?", a: "Yes. It's designed for phones first and works in any modern browser. Your progress follows your account." },
-  { group: "Privacy", q: "What happens to my voice recordings?", a: "Recordings are used to give you feedback. You'll be able to choose whether they're kept for your own history and delete them at any time. The full details will be in the privacy policy before launch." },
+  { group: "Privacy", q: "What happens to my voice recordings?", a: "Your browser turns what you say into text so we can score it (some browsers use their maker's servers for this). We keep the text and your score, never the audio. Deleting your account deletes them too." },
   { group: "Privacy", q: "Do other people see my progress?", a: "Only your first name and weekly Aura appear in a league, and you can hide yourself from leagues in Settings." },
 ];
 

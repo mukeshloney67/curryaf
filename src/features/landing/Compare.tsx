@@ -3,10 +3,11 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
-import { PlayButton, usePlayback } from "@/design/audio";
+import { PlayButton } from "@/design/audio";
+import { useSpeech } from "@/lib/speech";
 import { AccentBadge } from "@/design/brand";
 import { Icon } from "@/design/icons";
-import { COMPARISONS, type Comparison } from "@/mock/content";
+import { COMPARISONS, type Comparison } from "@/content/library";
 
 const WORD_SIZE: Record<AccentId, string> = {
   au: "text-[clamp(34px,4.6vw,62px)]",
@@ -42,7 +43,7 @@ function MorphWord({ word, id }: { word: string; id: AccentId }) {
 function Band({ id, c }: { id: AccentId; c: Comparison }) {
   const A = ACCENTS[id];
   const word = c[id];
-  const p = usePlayback(1600);
+  const p = useSpeech(c.say[id], id);
   const shared = ACCENT_ORDER.filter((o) => o !== id && c[o].toLowerCase() === word.toLowerCase());
   return (
     <div data-accent={id} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 rounded-[28px] bg-accent-tint px-5 py-4 sm:grid-cols-[150px_1fr_auto] sm:px-6 sm:py-5">

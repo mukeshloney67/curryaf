@@ -1,36 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import { ACCENTS, type AccentId } from "@/design/accents";
+import { ACCENTS } from "@/design/accents";
 import { ClipPlayer } from "@/design/audio";
 import { Mascot } from "@/design/brand";
 import { Icon, type IconName } from "@/design/icons";
-import { ButtonLink, Tag } from "@/design/ui";
-import { EXPRESSIONS, WORDS } from "@/mock/content";
-import { KIND, type LessonKind, unitsFor } from "@/mock/learning";
-import { useProto } from "@/prototype/store";
-import { LockedLesson, Player } from "./Player";
+import { ButtonLink, Skeleton, Tag } from "@/design/ui";
+import { KIND, type LessonKind } from "@/content/curriculum";
 import { KineticText } from "@/design/kinetic";
+import { useApi } from "@/lib/api";
+import type { LessonData } from "@/lib/types";
+import { LoadError, PageSkeleton } from "../app/Loadable";
+import { LockedLesson, Player } from "./Player";
 
-export function useLesson(id: string) {
-  const s = useProto();
-  const accent = id.split("-")[0] as AccentId;
-  if (!["au", "uk", "us"].includes(accent)) return null;
-  const units = unitsFor(accent, s.fresh || s.sim.empty);
-  for (const u of units) {
-    const l = u.lessons.find((x) => x.id === id);
-    if (l) return { lesson: l, unit: u, units };
-  }
-  return null;
+function useLesson(id: string) {
+  return useApi<LessonData>(`/api/lessons/${encodeURIComponent(id)}`, { revalidateOnFocus: false, revalidateIfStale: false });
 }
 
 export function PlayView({ id }: { id: string }) {
-  const s = useProto();
-  const r = useLesson(id);
-  if (!r) return <LessonMissing />;
-  const plusLocked = !!r.lesson.plus && s.plan !== "plus";
-  if (r.lesson.status === "locked" || plusLocked) return <LockedLesson lesson={r.lesson} plus={plusLocked} />;
-  return <Player lesson={r.lesson} unit={r.unit} />;
+  const { data, error, mutate } = useLesson(id);
+  if (error?.status === 404) return <LessonMissing />;
+  if (error && !data) return <LoadError error={error} retry={() => mutate()} />;
+  if (!data)
+    return (
+      <div className="shell flex max-w-[860px] flex-col gap-6 pt-6" aria-busy="true" aria-label="Loading lesson">
+        <Skeleton className="h-4 w-full rounded-full" />
+        <Skeleton className="mx-auto mt-10 size-36 rounded-full" />
+        <Skeleton className="mx-auto h-32 w-full max-w-[480px] rounded-[28px]" />
+      </div>
+    );
+  if (data.access !== "open") return <LockedLesson lesson={data.lesson} plus={data.access === "plus"} />;
+  return <Player key={data.lesson.id} data={data} />;
 }
 
 function LessonMissing() {
@@ -55,27 +55,37 @@ const LEARN: Record<LessonKind, string[]> = {
   check: ["A mixed review of the unit", "Listening, words and speaking", "Unlocks the next unit"],
 };
 
-const FLOW: [IconName, string][] = [
-  ["headphones", "Listen to a clip"],
-  ["cards", "Learn a new word"],
-  ["layers", "Match expressions"],
-  ["pen", "Fill the gap"],
-  ["mic", "Say it out loud"],
-];
+const STEP_FLOW: Record<string, [IconName, string]> = {
+  listen: ["headphones", "Listen to a clip"],
+  card: ["cards", "Learn something new"],
+  match: ["layers", "Match the meanings"],
+  gap: ["pen", "Fill the gap"],
+  choice: ["chat", "Pick the right reply"],
+  speak: ["mic", "Say it out loud"],
+};
+const DEFAULT_FLOW = ["listen", "card", "match", "gap", "speak"];
 
 export function LessonDetail({ id }: { id: string }) {
-  const s = useProto();
-  const r = useLesson(id);
-  if (!r) return <LessonMissing />;
-  const { lesson: l, unit: u } = r;
+  const { data, error, mutate } = useLesson(id);
+  if (error?.status === 404) return <LessonMissing />;
+  if (error && !data) return <LoadError error={error} retry={() => mutate()} />;
+  if (!data) return <PageSkeleton rows={2} />;
+  return <Detail d={data} />;
+}
+
+function Detail({ d }: { d: LessonData }) {
+  const { lesson: l, unit: u } = d;
   const A = ACCENTS[l.accent];
   const K = KIND[l.kind];
-  const plusLocked = !!l.plus && s.plan !== "plus";
-  const locked = l.status === "locked";
-  const words = WORDS.filter((w) => w.accent === l.accent).slice(0, 3);
-  const ex = EXPRESSIONS.filter((e) => e.accent === l.accent).slice(0, 2);
-  const prev = u.lessons[l.index - 2];
-  const next = u.lessons[l.index];
+  const plusLocked = d.access === "plus";
+  const locked = d.access === "locked";
+  const cards = Object.values(d.cards);
+  const peek = cards.slice(0, 2);
+  const chips = cards.slice(2, 8);
+  const prev = d.prev;
+  const next = d.next;
+  const flow = [...new Set((d.steps.length ? d.steps.map((s) => s.t) : DEFAULT_FLOW).filter((t) => t in STEP_FLOW))].map((t) => STEP_FLOW[t]);
+  const learn = d.learn.length ? d.learn : LEARN[l.kind];
 
   return (
     <div data-accent={l.accent} className="shell pt-6 sm:pt-10">
@@ -113,9 +123,12 @@ export function LessonDetail({ id }: { id: string }) {
             )}
           </div>
           <KineticText key={l.id} as="h1" trigger="mount" pace="title" text={l.title} className="display mt-4 text-[clamp(40px,6vw,76px)]" />
-          <p className="mt-3 text-[17px] text-night/75">
-            Lesson {l.index} of {u.lessons.length} · {K.verb}
-          </p>
+          <p className="mt-3 text-[17px] text-night/75">{d.summary || `Lesson ${l.index} of unit ${u.n}: ${K.verb}`}</p>
+          {d.best && (
+            <p className="mt-2 text-[15px] text-mute">
+              Your best: {d.best.correct} of {d.best.total} right · played {d.best.completions} {d.best.completions === 1 ? "time" : "times"}
+            </p>
+          )}
 
           <div className="mt-7 flex flex-wrap items-center gap-4">
             {locked ? (
@@ -128,7 +141,7 @@ export function LessonDetail({ id }: { id: string }) {
               </ButtonLink>
             ) : (
               <ButtonLink href={`/play/${l.id}`} variant="accent" size="lg" icon={l.status === "done" ? "replay" : "play"}>
-                {l.status === "done" ? "Practise again" : l.status === "current" ? "Start lesson" : "Start lesson"}
+                {l.status === "done" ? "Play again" : "Start lesson"}
               </ButtonLink>
             )}
           </div>
@@ -138,7 +151,7 @@ export function LessonDetail({ id }: { id: string }) {
               You&apos;ll learn
             </h2>
             <ul className="mt-3 flex flex-col gap-2">
-              {LEARN[l.kind].map((t) => (
+              {learn.map((t) => (
                 <li key={t} className="flex items-center gap-3 text-[16px]">
                   <Icon name="check" size={18} className="text-good" /> {t}
                 </li>
@@ -150,8 +163,8 @@ export function LessonDetail({ id }: { id: string }) {
             <h2 id="flow" className="text-lg font-semibold">
               How it goes
             </h2>
-            <ol className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-5">
-              {FLOW.map(([i, t], n) => (
+            <ol className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(120px,1fr))]">
+              {flow.map(([i, t], n) => (
                 <li key={t} className="flex items-center gap-3 rounded-[20px] bg-white p-3 ring-1 ring-night/[0.06] sm:flex-col sm:items-start">
                   <span className="inline-flex size-10 items-center justify-center rounded-2xl bg-accent-tint text-accent-deep">
                     <Icon name={i} size={20} />
@@ -167,27 +180,31 @@ export function LessonDetail({ id }: { id: string }) {
         </div>
 
         <aside className="flex flex-col gap-4">
-          <section aria-labelledby="preview" className="rounded-[28px] bg-white p-5 ring-1 ring-night/[0.06]">
-            <h2 id="preview" className="font-semibold">
-              Sneak peek
-            </h2>
-            <ul className="mt-3 flex flex-col gap-4">
-              {ex.map((e) => (
-                <li key={e.id}>
-                  <p className="voice text-[24px] leading-tight">{e.text}</p>
-                  <p className="text-sm text-mute">{e.meaning}</p>
-                  <ClipPlayer text={e.text} className="mt-2" bars={28} height={28} />
-                </li>
-              ))}
-            </ul>
-            <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-              {words.map((w) => (
-                <span key={w.id} className="rounded-full bg-accent-tint px-3 py-1.5 text-sm font-semibold text-accent-deep">
-                  {w.word}
-                </span>
-              ))}
-            </div>
-          </section>
+          {peek.length > 0 && (
+            <section aria-labelledby="preview" className="rounded-[28px] bg-white p-5 ring-1 ring-night/[0.06]">
+              <h2 id="preview" className="font-semibold">
+                Sneak peek
+              </h2>
+              <ul className="mt-3 flex flex-col gap-4">
+                {peek.map((e) => (
+                  <li key={e.id}>
+                    <p className="voice text-[24px] leading-tight">{e.word}</p>
+                    <p className="text-sm text-mute">{e.meaning}</p>
+                    <ClipPlayer text={e.example || e.word} accent={l.accent} className="mt-2" bars={28} height={28} />
+                  </li>
+                ))}
+              </ul>
+              {chips.length > 0 && (
+                <div className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
+                  {chips.map((w) => (
+                    <span key={w.id} className="rounded-full bg-accent-tint px-3 py-1.5 text-sm font-semibold text-accent-deep">
+                      {w.word}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           <div className="grid grid-cols-2 gap-3">
             {prev ? (
               <Link href={`/lesson/${prev.id}`} className="flex flex-col gap-1 rounded-[20px] bg-white p-4 ring-1 ring-night/[0.06] hover:ring-night/20">

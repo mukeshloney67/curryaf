@@ -4,50 +4,59 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
-import { PlayButton, usePlayback } from "@/design/audio";
+import { SayButton } from "@/design/audio";
 import { AccentBadge, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { ButtonLink, Chip } from "@/design/ui";
-import { EXPRESSIONS, WORDS } from "@/mock/content";
-import { toggleSaved, useProto } from "@/prototype/store";
 import { KineticText } from "@/design/kinetic";
+import { useApi } from "@/lib/api";
+import { useSaved } from "@/lib/session";
+import type { SavedEntry } from "@/lib/types";
+import { Loadable } from "../app/Loadable";
 
-type Saved = { id: string; accent: AccentId; text: string; meaning: string; example?: string; ipa?: string; kind: "Word" | "Expression" | "Phrase of the day" };
+type Saved = { id: string; accent: AccentId; text: string; meaning: string; example?: string; ipa?: string; kind: string };
 
-/** Saved ids can point at a word, an expression, or an accent's phrase of the day. */
-function resolve(id: string): Saved | null {
-  const w = WORDS.find((x) => x.id === id);
-  if (w) return { id, accent: w.accent, text: w.word, meaning: w.meaning, example: w.example, ipa: w.ipa, kind: "Word" };
-  const e = EXPRESSIONS.find((x) => x.id === id);
-  if (e) return { id, accent: e.accent, text: e.text, meaning: e.meaning, example: e.example, kind: "Expression" };
-  if (id.startsWith("phrase-")) {
-    const a = id.slice(7) as AccentId;
-    const A = ACCENTS[a];
-    if (A) return { id, accent: a, text: A.sample.text, meaning: A.sample.meaning, ipa: A.sample.ipa, kind: "Phrase of the day" };
-  }
-  return null;
-}
+const KIND_LABEL: Record<string, string> = { word: "Word", phrase: "Expression", sound: "Sound", grammar: "Grammar", clip: "Clip", scenario: "Conversation", comparison: "Comparison" };
 
-function Play({ text }: { text: string }) {
-  const p = usePlayback(1300);
-  return <PlayButton label={text} playing={p.playing} onClick={p.toggle} size={44} variant="soft" />;
+/** A saved item, whatever its type, as one card. */
+function resolve(e: SavedEntry): Saved {
+  const it = e.item as Record<string, unknown>;
+  const str = (k: string) => (typeof it[k] === "string" ? (it[k] as string) : undefined);
+  return {
+    id: e.id,
+    accent: (e.accent ?? "uk") as AccentId,
+    text: str("word") ?? str("text") ?? str("title") ?? e.id,
+    meaning: str("meaning") ?? str("tip") ?? str("setting") ?? "",
+    example: str("example"),
+    ipa: str("ipa"),
+    kind: KIND_LABEL[e.type] ?? "Saved",
+  };
 }
 
 export function Words() {
-  const s = useProto();
+  const { data, error, mutate } = useApi<{ saved: SavedEntry[] }>("/api/saved");
+  return (
+    <Loadable data={data} error={error} retry={() => mutate()}>
+      {(d) => <WordsPage entries={d.saved} />}
+    </Loadable>
+  );
+}
+
+function WordsPage({ entries }: { entries: SavedEntry[] }) {
+  const { toggle } = useSaved();
   const [q, setQ] = useState("");
   const [accent, setAccent] = useState<AccentId | "all">("all");
   // Removed items stay on screen with an undo until you leave the page.
   const [removed, setRemoved] = useState<Saved[]>([]);
-  const ids = useMemo(() => (s.sim.empty ? [] : s.saved), [s.sim.empty, s.saved]);
+  const live = useMemo(() => entries.map(resolve), [entries]);
+  const ids = useMemo(() => live.map((x) => x.id), [live]);
 
   const items = useMemo(() => {
-    const live = ids.map(resolve).filter(Boolean) as Saved[];
     const all = [...live, ...removed.filter((r) => !ids.includes(r.id))];
     return all.filter((it) => (accent === "all" || it.accent === accent) && (!q || `${it.text} ${it.meaning}`.toLowerCase().includes(q.toLowerCase())));
-  }, [ids, removed, accent, q]);
+  }, [live, ids, removed, accent, q]);
 
-  const count = (a: AccentId | "all") => ids.map(resolve).filter((x) => x && (a === "all" || x.accent === a)).length;
+  const count = (a: AccentId | "all") => live.filter((x) => a === "all" || x.accent === a).length;
   const total = count("all");
 
   return (
@@ -134,7 +143,7 @@ export function Words() {
                       className={`flex flex-col gap-3 rounded-[28px] p-5 ring-1 transition ${gone ? "border-2 border-dashed border-night/15 bg-paper ring-0" : "bg-white ring-night/[0.06]"}`}
                     >
                       <div className="flex items-start gap-3">
-                        <Play text={it.text} />
+                        <SayButton text={it.text} accent={it.accent} />
                         <div className="min-w-0 flex-1">
                           <p className={`voice text-[26px] leading-tight ${gone ? "opacity-40" : ""}`}>{it.text}</p>
                           <p className="mt-0.5 flex items-center gap-1.5 text-[13px] font-semibold text-mute">
@@ -144,8 +153,8 @@ export function Words() {
                         {gone ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              toggleSaved(it.id);
+                            onClick={async () => {
+                              await toggle(it.id, true);
                               setRemoved((r) => r.filter((x) => x.id !== it.id));
                             }}
                             className="inline-flex min-h-10 items-center gap-1 rounded-full bg-night px-3.5 text-[14px] font-semibold text-white"
@@ -158,7 +167,7 @@ export function Words() {
                             aria-label={`Remove ${it.text} from saved`}
                             onClick={() => {
                               setRemoved((r) => [...r, it]);
-                              toggleSaved(it.id);
+                              toggle(it.id, false);
                             }}
                             className="inline-flex size-10 items-center justify-center rounded-full text-accent-deep hover:bg-accent-tint"
                           >
@@ -181,7 +190,7 @@ export function Words() {
             </motion.ul>
           )}
           <p className="mt-6 text-[14px] text-mute">
-            Saved in this browser only, for the prototype.{" "}
+            Saved to your account, on every device.{" "}
             <Link href="/revision" className="font-semibold underline underline-offset-2">
               See words you found tricky
             </Link>

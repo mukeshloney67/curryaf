@@ -3,14 +3,15 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
-import { PlayButton, usePlayback } from "@/design/audio";
+import { PlayButton } from "@/design/audio";
+import { useSpeech } from "@/lib/speech";
 import { AccentBadge, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Button, ButtonLink } from "@/design/ui";
-import { PRONUNCIATION, type PronItem } from "@/mock/content";
+import { PRONUNCIATION, type PronItem } from "@/content/library";
 
 function Say({ item, id }: { item: PronItem; id: AccentId }) {
-  const p = usePlayback(1300);
+  const p = useSpeech(item.word, id);
   const pr = item[id];
   return (
     <div data-accent={id} className="flex items-center gap-3 rounded-[20px] bg-accent-tint p-3 pr-4">

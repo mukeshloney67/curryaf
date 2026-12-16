@@ -7,15 +7,26 @@ import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
 import { AccentMark, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { ButtonLink, Chip } from "@/design/ui";
-import { LEADERBOARD, LEAGUES } from "@/mock/learning";
-import { useProto } from "@/prototype/store";
+import { LEAGUES } from "@/content/curriculum";
+import { useApi } from "@/lib/api";
+import { useLearner } from "@/lib/session";
+import type { LeagueData } from "@/lib/types";
+import { Loadable } from "../app/Loadable";
 import { ProgressHeader } from "./ProgressNav";
 
-const CURRENT = 2; // Smooth Talker
-const UP = 3;
-const DOWN = 2;
+type Row = LeagueData["rows"][number];
 
-function Ladder() {
+function timeLeft(iso: string) {
+  const ms = new Date(iso).getTime() - Date.now();
+  const days = Math.floor(ms / 86_400_000);
+  if (days >= 1) return `${days} ${days === 1 ? "day" : "days"} left`;
+  const hours = Math.max(1, Math.ceil(ms / 3_600_000));
+  return `${hours} ${hours === 1 ? "hour" : "hours"} left`;
+}
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+
+function Ladder({ current: CURRENT }: { current: number }) {
   return (
     <ol className="flex items-end gap-1.5 sm:gap-2" aria-label="Leagues, lowest to highest">
       {LEAGUES.map((l, i) => {
@@ -37,7 +48,7 @@ function Ladder() {
   );
 }
 
-function Podium({ rows }: { rows: typeof LEADERBOARD }) {
+function Podium({ rows }: { rows: Row[] }) {
   const reduce = useReducedMotion();
   const order = [1, 0, 2];
   const heights = [120, 156, 96];
@@ -47,7 +58,7 @@ function Podium({ rows }: { rows: typeof LEADERBOARD }) {
         const p = rows[idx];
         if (!p) return <span key={k} className="w-[30%] max-w-[150px]" />;
         return (
-          <div key={p.name} className="flex w-[30%] max-w-[150px] flex-col items-center">
+          <div key={`${p.rank}-${p.handle}`} className="flex w-[30%] max-w-[150px] flex-col items-center">
             <motion.span
               className="mb-2 flex size-14 items-center justify-center rounded-full text-xl font-bold text-white ring-4 ring-paper sm:size-16"
               style={{ background: p.color }}
@@ -65,7 +76,7 @@ function Podium({ rows }: { rows: typeof LEADERBOARD }) {
               animate={{ height: heights[k] }}
               transition={{ type: "spring", stiffness: 120, damping: 18, delay: k * 0.1 }}
             >
-              <span className="display-tight text-[32px]">{idx + 1}</span>
+              <span className="display-tight text-[32px]">{p.rank}</span>
             </motion.span>
           </div>
         );
@@ -74,20 +85,26 @@ function Podium({ rows }: { rows: typeof LEADERBOARD }) {
   );
 }
 
-export function Leaderboard() {
-  const s = useProto();
-  const empty = s.fresh || s.sim.empty;
-  const hidden = !s.prefs.leaderboard;
+function LeaguePage({ d }: { d: LeagueData }) {
+  const { learner } = useLearner();
+  const hidden = learner.prefs.leaderboard === false;
+  const empty = !d.joined;
   const [filter, setFilter] = useState<AccentId | "all">("all");
-  const base = LEADERBOARD.filter((p) => !(p.you && (empty || hidden)));
-  const rows = base.map((p, i) => ({ ...p, rank: i + 1 })).filter((p) => filter === "all" || p.accent === filter);
+  const CURRENT = d.tier;
+  const UP = d.promote;
+  // Nobody drops from a small group; the server only moves the bottom two when there are 8 or more.
+  const DOWN = d.size >= 8 ? d.demote : 0;
+  const base: Row[] = d.rows;
+  const rows = base.filter((p) => filter === "all" || p.accent === filter);
   const me = base.find((p) => p.you);
   const above = me ? base[base.indexOf(me) - 1] : null;
-  const toPodium = me ? base[2].aura - me.aura : 0;
+  const third = base[UP - 1];
+  const toPodium = me && third && me.rank > UP ? third.aura - me.aura + 1 : 0;
+  const top = CURRENT === LEAGUES.length - 1;
 
   return (
     <div className="shell-wide pt-6 sm:pt-10">
-      <ProgressHeader title="League" sub="Ten learners, one week. Earn aura in any accent. The top three move up on Sunday night." />
+      <ProgressHeader title="League" sub="Up to twenty learners, one week. Earn Aura in any accent. The top three move up when the week ends on Sunday at midnight IST." />
 
       <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
         <div className="flex flex-col gap-5">
@@ -97,14 +114,16 @@ export function Leaderboard() {
                 <h2 id="league-h" className="display-tight text-[clamp(28px,3vw,38px)]">
                   {LEAGUES[CURRENT]} league
                 </h2>
-                <p className="mt-1 text-white/70">Ends Sunday at midnight · 3 days left</p>
+                <p className="mt-1 text-white/70">
+                  Ends Sunday at midnight IST · {timeLeft(d.endsAt)}
+                </p>
               </div>
               <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-au text-night">
                 <Icon name="trophy" size={24} />
               </span>
             </div>
             <div className="mt-6">
-              <Ladder />
+              <Ladder current={CURRENT} />
             </div>
           </section>
 
@@ -112,8 +131,8 @@ export function Leaderboard() {
             <section className="flex items-center gap-4 rounded-[28px] bg-aura-tint p-5">
               <Mascot size={70} mood="smile" />
               <div className="flex-1">
-                <p className="font-semibold text-aura-deep">You&apos;ll join a league after your first lesson</p>
-                <p className="text-[15px] text-aura-deep/80">New learners start in Small Talker. This is what a league looks like.</p>
+                <p className="font-semibold text-aura-deep">You&apos;ll join this week&apos;s league when you earn Aura</p>
+                <p className="text-[15px] text-aura-deep/80">Finish a lesson or a daily challenge and you&apos;re in. You start in {d.tierName}.</p>
               </div>
             </section>
           ) : hidden ? (
@@ -123,32 +142,39 @@ export function Leaderboard() {
               </span>
               <div className="flex-1">
                 <p className="font-semibold">You&apos;re hidden from the league</p>
-                <p className="text-[15px] text-mute">You still earn aura; other learners just can&apos;t see you.</p>
+                <p className="text-[15px] text-mute">You still earn Aura and move up; other learners just can&apos;t see you.</p>
               </div>
               <ButtonLink href="/settings#privacy" variant="soft" size="sm">
                 Change
               </ButtonLink>
             </section>
           ) : (
-            me &&
-            above && (
+            me && (
               <section className="rounded-[28px] bg-aura-tint p-5" aria-label="Your position">
                 <p className="text-[15px] font-semibold text-aura-deep">
-                  You&apos;re 4th with {me.aura.toLocaleString("en-GB")} aura
+                  You&apos;re {ordinal(me.rank)} with {me.aura.toLocaleString("en-GB")} Aura this week
                 </p>
                 <p className="mt-1 text-aura-deep/80">
-                  {toPodium} aura to the promotion zone. One conversation is worth about 60. Pass {above.name} to get there.
+                  {me.rank <= UP
+                    ? top
+                      ? "You're in the top league. Stay in the top three to hold your spot."
+                      : "You're in the promotion zone. Stay there until Sunday night to move up."
+                    : toPodium > 0 && above
+                      ? `${toPodium} Aura to the promotion zone. A lesson is worth 20 to 40. Pass ${above.name} to get closer.`
+                      : "Earn Aura in any accent to climb."}
                 </p>
-                <ButtonLink href="/practice/conversation" variant="primary" size="sm" icon="chat" className="mt-4">
-                  Start a conversation
+                <ButtonLink href="/home" variant="primary" size="sm" icon="play" className="mt-4">
+                  Do a lesson
                 </ButtonLink>
               </section>
             )
           )}
 
-          <div className="hidden pt-4 lg:block">
-            <Podium rows={base} />
-          </div>
+          {base.length >= 3 && (
+            <div className="hidden pt-4 lg:block">
+              <Podium rows={base} />
+            </div>
+          )}
         </div>
 
         <section aria-labelledby="table-h" className="rounded-[32px] bg-white p-4 ring-1 ring-night/[0.06] sm:p-6">
@@ -167,12 +193,15 @@ export function Leaderboard() {
               ))}
             </div>
           </div>
+          {empty && <p className="rounded-2xl bg-paper p-4 text-mute">Your group appears here once you&apos;ve earned Aura this week.</p>}
+          {!empty && rows.length === 0 && <p className="rounded-2xl bg-paper p-4 text-mute">Nobody in your group is learning this accent right now.</p>}
           <ol className="flex flex-col">
             {rows.map((p, i) => {
-              const showUp = filter === "all" && p.rank === UP + 1;
-              const showDown = filter === "all" && p.rank === base.length - DOWN + 1;
+              const size = d.size;
+              const showUp = filter === "all" && !top && p.rank === UP + 1;
+              const showDown = filter === "all" && DOWN > 0 && p.rank === size - DOWN + 1;
               return (
-                <Fragment key={p.name}>
+                <Fragment key={`${p.rank}-${p.handle}`}>
                   {showUp && (
                     <li aria-hidden="true" className="my-1 flex items-center gap-2 px-2 text-[12px] font-semibold text-good">
                       <Icon name="chevronUp" size={14} stroke={3} /> Promotion zone
@@ -191,9 +220,9 @@ export function Leaderboard() {
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: i * 0.03 }}
                     className={`flex items-center gap-3 rounded-2xl px-2.5 py-2.5 ${p.you ? "bg-aura-tint ring-2 ring-aura" : ""}`}
-                    aria-label={`${p.rank}. ${p.you ? "You" : p.name}, ${p.aura} aura${p.rank <= UP ? ", promotion zone" : p.rank > base.length - DOWN ? ", drop zone" : ""}`}
+                    aria-label={`${p.rank}. ${p.you ? "You" : p.name}, ${p.aura} Aura${!top && p.rank <= UP ? ", promotion zone" : DOWN && p.rank > size - DOWN ? ", drop zone" : ""}`}
                   >
-                    <span className={`w-6 text-center font-bold tabular ${p.rank <= UP ? "text-good" : p.rank > base.length - DOWN ? "text-bad" : "text-faint"}`}>{p.rank}</span>
+                    <span className={`w-6 text-center font-bold tabular ${!top && p.rank <= UP ? "text-good" : DOWN && p.rank > size - DOWN ? "text-bad" : "text-faint"}`}>{p.rank}</span>
                     <span className="flex size-10 items-center justify-center rounded-full font-bold text-white" style={{ background: p.color }} aria-hidden="true">
                       {p.name[0]}
                     </span>
@@ -211,7 +240,8 @@ export function Leaderboard() {
             })}
           </ol>
           <p className="mt-4 px-1 text-[13px] text-mute">
-            Learners shown here are made up for the prototype. You can hide yourself from leagues in{" "}
+            {d.size > base.length ? `${d.size - base.length} ${d.size - base.length === 1 ? "learner has" : "learners have"} chosen not to be shown. ` : ""}
+            You can hide yourself from leagues in{" "}
             <Link href="/settings#privacy" className="font-semibold underline underline-offset-2">
               settings
             </Link>
@@ -220,5 +250,14 @@ export function Leaderboard() {
         </section>
       </div>
     </div>
+  );
+}
+
+export function Leaderboard() {
+  const { data, error, mutate } = useApi<LeagueData>("/api/league");
+  return (
+    <Loadable data={data} error={error} retry={() => mutate()}>
+      {(d) => <LeaguePage d={d} />}
+    </Loadable>
   );
 }

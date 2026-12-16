@@ -4,48 +4,67 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { Icon } from "@/design/icons";
 import { Button, ButtonLink, Segmented, Tag } from "@/design/ui";
+import { useApi } from "@/lib/api";
+import type { PlusProduct } from "@/lib/checkout";
+import type { PublicInfo } from "@/lib/types";
 
-/** Concept pricing. Prices are placeholders for the design and are labelled as such everywhere they appear. */
-export const PRICE = { monthly: 199, yearly: 1499 };
-
-const FREE = ["Daily set of lessons in any accent", "Speaking practice with word-level feedback", "Flashcards and saved words", "Streaks, Aura and weekly leagues"];
-const PLUS = ["Unlimited lessons and practice", "Every conversation scenario", "Personalised revision from your mistakes", "Offline lessons", "Slow-mo audio and full transcripts", "No ads, ever"];
+/** What each plan includes: exactly what the server enforces (see src/server/plans.ts). */
+const FREE = [
+  "Every lesson in all three accents, apart from a few Plus bonus lessons",
+  "Speaking and pronunciation practice with word-by-word feedback",
+  "3 conversations a day",
+  "10 revision cards a day",
+  "Daily challenges, streaks, Aura and weekly leagues",
+];
+const PLUS = ["Everything in Free", "Unlimited conversations", "Every conversation scenario", "Unlimited revision from your own mistakes", "Bonus lessons in each accent"];
 
 export const COMPARE_ROWS: [string, string | boolean, string | boolean][] = [
   ["Lessons in all three accents", true, true],
-  ["Daily practice", "One set a day", "Unlimited"],
-  ["Speaking feedback", "5 a day", "Unlimited"],
-  ["Conversation scenarios", "3 starter scenarios", "All scenarios"],
-  ["Personalised revision", false, true],
-  ["Offline lessons", false, true],
-  ["Streak freezes", "1 a week", "3 a week"],
-  ["Ads", "Light, never mid-lesson", "None"],
+  ["Bonus lessons", false, true],
+  ["Speaking and pronunciation feedback", "Unlimited", "Unlimited"],
+  ["Conversations", "3 a day", "Unlimited"],
+  ["Conversation scenarios", "Most scenarios", "Every scenario"],
+  ["Revision cards", "10 a day", "Unlimited"],
+  ["Daily challenges, streaks and leagues", true, true],
+  ["Ads", "None", "None"],
 ];
 
-export function Plans({ current, onChoosePlus, signedIn = false }: { current?: "free" | "plus"; onChoosePlus?: () => void; signedIn?: boolean }) {
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
+
+export function Plans({ current, onBuy, busy = false, signedIn = false }: { current?: "free" | "plus"; onBuy?: (p: PlusProduct) => void; busy?: boolean; signedIn?: boolean }) {
+  const { data } = useApi<PublicInfo>("/api/public", { revalidateIfStale: false });
+  const month = data?.prices.plus_month ?? null;
+  const year = data?.prices.plus_year ?? null;
   const [cycle, setCycle] = useState<"monthly" | "yearly">("yearly");
-  const perMonth = cycle === "yearly" ? Math.round(PRICE.yearly / 12) : PRICE.monthly;
-  const saving = Math.round((1 - PRICE.yearly / (PRICE.monthly * 12)) * 100);
+  const both = month !== null && year !== null;
+  const c = !both ? (year !== null ? "yearly" : "monthly") : cycle;
+  const price = c === "yearly" ? year : month;
+  const perMonth = price === null ? null : c === "yearly" ? Math.round(price / 12) : price;
+  const saving = both ? Math.round((1 - year! / (month! * 12)) * 100) : 0;
+  const open = !!data?.payments && price !== null;
+  const product: PlusProduct = c === "yearly" ? "plus_year" : "plus_month";
   return (
     <div>
-      <div className="mb-8 flex flex-wrap items-center gap-3">
-        <Segmented
-          label="Billing"
-          value={cycle}
-          onChange={setCycle}
-          options={[
-            { value: "monthly", label: "Monthly" },
-            { value: "yearly", label: "Yearly" },
-          ]}
-        />
-        <Tag tone="good">Save {saving}% yearly</Tag>
-      </div>
+      {both && (
+        <div className="mb-8 flex flex-wrap items-center gap-3">
+          <Segmented
+            label="Length"
+            value={cycle}
+            onChange={setCycle}
+            options={[
+              { value: "monthly", label: "1 month" },
+              { value: "yearly", label: "1 year" },
+            ]}
+          />
+          {saving > 0 && <Tag tone="good">Save {saving}% with a year</Tag>}
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div className="flex flex-col rounded-[32px] bg-white p-7 ring-1 ring-night/[0.07] sm:p-9">
           <h3 className="text-xl font-semibold">Free</h3>
           <p className="mt-1 text-mute">Everything you need to start a habit.</p>
           <p className="display mt-6 text-[64px] leading-none">₹0</p>
-          <p className="mt-2 text-sm text-mute">Free forever</p>
+          <p className="mt-2 text-sm text-mute">Free for as long as you like</p>
           <ul className="mt-7 flex flex-col gap-3">
             {FREE.map((f) => (
               <li key={f} className="flex gap-3 text-[16px]">
@@ -71,21 +90,30 @@ export function Plans({ current, onChoosePlus, signedIn = false }: { current?: "
           <div className="relative flex items-center gap-3">
             <h3 className="text-xl font-semibold">CurryAF Plus</h3>
             <Tag tone="aura" icon="crown">
-              Most practice
+              No limits
             </Tag>
           </div>
-          <p className="relative mt-1 text-white/70">For when ten minutes isn't enough.</p>
-          <div className="relative mt-6 flex items-end gap-2">
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span key={perMonth} initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -20, opacity: 0 }} className="display text-[64px] leading-none">
-                ₹{perMonth}
-              </motion.span>
-            </AnimatePresence>
-            <span className="mb-2 text-white/70">/ month</span>
+          <p className="relative mt-1 text-white/70">For when three conversations a day isn&apos;t enough.</p>
+          <div className="relative mt-6 flex min-h-16 items-end gap-2">
+            {perMonth === null ? (
+              <span className="display text-[40px] leading-none">{data ? "Price soon" : "…"}</span>
+            ) : (
+              <>
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span key={perMonth} initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -20, opacity: 0 }} className="display text-[64px] leading-none">
+                    {rupees(perMonth)}
+                  </motion.span>
+                </AnimatePresence>
+                <span className="mb-2 text-white/70">/ month</span>
+              </>
+            )}
           </div>
           <p className="relative mt-2 text-sm text-white/70">
-            {cycle === "yearly" ? `₹${PRICE.yearly.toLocaleString("en-IN")} billed yearly` : "Billed monthly, cancel any time"} ·{" "}
-            <span className="rounded border border-dashed border-white/40 px-1.5 py-0.5 text-[12px] font-semibold">Example price</span>
+            {price === null
+              ? "Plus prices are being finalised."
+              : c === "yearly"
+                ? `${rupees(price)} once for a year. Doesn't renew by itself.`
+                : `${rupees(price)} once for 30 days. Doesn't renew by itself.`}
           </p>
           <ul className="relative mt-7 flex flex-col gap-3">
             {PLUS.map((f) => (
@@ -97,15 +125,19 @@ export function Plans({ current, onChoosePlus, signedIn = false }: { current?: "
           <div className="relative mt-auto pt-8">
             {current === "plus" ? (
               <Button variant="light" size="lg" block disabled className="ring-0">
-                You're on Plus
+                You&apos;re on Plus
               </Button>
-            ) : onChoosePlus ? (
-              <Button variant="accent" size="lg" block onClick={onChoosePlus} data-accent="au">
-                Try Plus free for 7 days
+            ) : !open ? (
+              <Button variant="light" size="lg" block disabled className="ring-0">
+                {data ? "Plus opens soon" : "Loading…"}
+              </Button>
+            ) : onBuy ? (
+              <Button variant="accent" size="lg" block onClick={() => onBuy(product)} disabled={busy} data-accent="au" icon="crown">
+                {busy ? "Opening checkout…" : `Get Plus for ${rupees(price!)}`}
               </Button>
             ) : (
-              <ButtonLink href="/join?plan=plus" variant="accent" size="lg" block data-accent="au">
-                Try Plus free for 7 days
+              <ButtonLink href={signedIn ? "/subscription" : "/join?plan=plus"} variant="accent" size="lg" block data-accent="au" icon="crown">
+                Get Plus
               </ButtonLink>
             )}
           </div>

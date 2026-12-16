@@ -12,7 +12,7 @@
 import Lenis from "lenis";
 import { AnimatePresence, motion, useReducedMotionConfig, useScroll, useSpring, useTransform, type Variants } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useHydrated } from "@/prototype/store";
+import { useHydrated } from "@/lib/hydrated";
 import type { AccentId } from "./accents";
 
 /**

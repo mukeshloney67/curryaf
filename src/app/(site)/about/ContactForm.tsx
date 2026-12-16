@@ -4,10 +4,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { Mascot } from "@/design/brand";
 import { Button, Field } from "@/design/ui";
+import { api, errorText } from "@/lib/api";
 
 const TOPICS = ["A question", "Feedback", "A bug", "Partnerships"];
 
-/** Prototype form: validates and shows the sent state, but sends nothing. */
+/** The contact form: messages land in the admin inbox. */
 export function ContactForm() {
   const [topic, setTopic] = useState(TOPICS[0]);
   const [name, setName] = useState("");
@@ -15,6 +16,7 @@ export function ContactForm() {
   const [msg, setMsg] = useState("");
   const [tried, setTried] = useState(false);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [err, setErr] = useState<string | null>(null);
 
   const errs = {
     name: !name.trim() ? "Add your name so we know who to reply to." : "",
@@ -26,7 +28,13 @@ export function ContactForm() {
     setTried(true);
     if (errs.name || errs.email || errs.msg) return;
     setState("sending");
-    setTimeout(() => setState("sent"), 900);
+    setErr(null);
+    api("/api/contact", { body: { name: name.trim(), contact: email.trim(), topic, message: msg.trim() } })
+      .then(() => setState("sent"))
+      .catch((e) => {
+        setErr(errorText(e));
+        setState("idle");
+      });
   };
 
   return (
@@ -36,7 +44,7 @@ export function ContactForm() {
           <motion.div key="sent" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col items-center gap-3 py-8 text-center">
             <Mascot mood="grin" size={120} bob />
             <p className="display-tight mt-2 text-[32px]">Message sent</p>
-            <p className="max-w-[36ch] text-mute">In this preview nothing actually leaves your browser. In the real app this goes to the CurryAF inbox.</p>
+            <p className="max-w-[36ch] text-mute">Thanks, {name.trim().split(" ")[0] || "there"}. We read every message and reply by email.</p>
             <Button
               variant="light"
               className="mt-3"
@@ -85,6 +93,11 @@ export function ContactForm() {
                 </p>
               )}
             </div>
+            {err && (
+              <p role="alert" className="text-[15px] text-bad">
+                {err}
+              </p>
+            )}
             <Button type="submit" size="lg" disabled={state === "sending"} className="self-start">
               {state === "sending" ? "Sending…" : "Send message"}
             </Button>

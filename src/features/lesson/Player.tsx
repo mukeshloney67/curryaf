@@ -3,52 +3,43 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACCENTS, type AccentId } from "@/design/accents";
-import { PlayButton, usePlayback, Waveform } from "@/design/audio";
+import { PlayButton, Waveform } from "@/design/audio";
 import { Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Confetti, Sheet } from "@/design/overlay";
 import { Button, ButtonLink, IconButton, ProgressBar } from "@/design/ui";
-import { CLIPS, EXPRESSIONS, WORDS, type Word } from "@/mock/content";
-import { KIND, LEARNER, type Lesson, type Unit, unitsFor } from "@/mock/learning";
-import { setProto, toggleSaved, useProto } from "@/prototype/store";
+import { KIND, type Lesson } from "@/content/curriculum";
+import { KineticText } from "@/design/kinetic";
+import { api, errorText } from "@/lib/api";
+import { refreshProgress, useLearner, useSaved } from "@/lib/session";
+import { useSpeech } from "@/lib/speech";
+import { track } from "@/lib/track";
+import type { LessonData, LessonResult } from "@/lib/types";
 import { SpeakPanel } from "../practice/SpeakPanel";
 import { Medal } from "../progress/widgets";
-import { BADGES } from "@/mock/learning";
-import { KineticText } from "@/design/kinetic";
 
-type Step =
-  | { t: "intro" }
-  | { t: "listen"; text: string; prompt: string; options: string[]; answer: number; why: string }
-  | { t: "card"; word: Word }
-  | { t: "match"; pairs: [string, string][] }
-  | { t: "gap"; before: string; after: string; options: string[]; answer: number; why: string }
-  | { t: "speak"; text: string; meaning: string };
-
-/** A mock lesson built from the accent's sample content. Phase 2 replaces this with real lesson data. */
-function buildSteps(accent: AccentId): Step[] {
-  const clip = CLIPS.find((c) => c.accent === accent)!;
-  const q = clip.questions.find((x) => x.kind === "choice")!;
-  const g = clip.questions.find((x) => x.kind === "gap")!;
-  const words = WORDS.filter((w) => w.accent === accent);
-  const ex = EXPRESSIONS.filter((e) => e.accent === accent);
-  const listenLine = clip.lines[Math.min(1, clip.lines.length - 1)].text;
-  return [
-    { t: "intro" },
-    { t: "listen", text: listenLine, prompt: q.kind === "choice" ? q.prompt : "", options: q.kind === "choice" ? q.options : [], answer: q.answer, why: q.why },
-    { t: "card", word: words[0] },
-    { t: "match", pairs: ex.slice(0, 4).map((e) => [e.text, e.meaning] as [string, string]) },
-    { t: "gap", before: g.kind === "gap" ? g.before : "", after: g.kind === "gap" ? g.after : "", options: g.options, answer: g.answer, why: g.why },
-    { t: "speak", text: ex[1].text, meaning: ex[1].meaning },
-  ];
-}
+type Step = LessonData["steps"][number];
+type Card = LessonData["cards"][string];
 
 const PRAISE: Record<AccentId, string[]> = {
   uk: ["Brilliant!", "Spot on.", "Lovely stuff.", "Nailed it."],
   us: ["Awesome!", "Nice!", "You got it.", "Crushed it."],
   au: ["Too easy!", "Ripper!", "Good on ya.", "Bang on."],
 };
+
+/** Steps answered by picking an option and pressing Check. */
+const isPick = (s: Step): s is Extract<Step, { t: "listen" | "gap" | "choice" }> => s.t === "listen" || s.t === "gap" || s.t === "choice";
+
+const WHAT: Partial<Record<Step["t"], string>> = { listen: "listen to a clip", card: "learn new words", match: "match expressions", gap: "fill a gap", choice: "pick the right reply", speak: "say something out loud" };
+
+function outline(steps: Step[]) {
+  const parts = [...new Set(steps.map((s) => WHAT[s.t]).filter(Boolean))] as string[];
+  if (!parts.length) return "";
+  const s = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+  return s[0].toUpperCase() + s.slice(1) + ".";
+}
 
 function Option({ text, state, onClick, disabled }: { text: string; state: "idle" | "picked" | "right" | "wrong"; onClick: () => void; disabled?: boolean }) {
   return (
@@ -69,7 +60,8 @@ function Option({ text, state, onClick, disabled }: { text: string; state: "idle
   );
 }
 
-function Match({ pairs, onDone }: { pairs: [string, string][]; onDone: () => void }) {
+/** Pairs to match. Reports how many wrong tries it took once everything is matched. */
+function Match({ pairs, onDone }: { pairs: [string, string][]; onDone: (misses: number) => void }) {
   // A fixed shuffle so no meaning sits next to its expression.
   const right = useMemo(() => {
     const order = pairs.length === 4 ? [2, 0, 3, 1] : pairs.map((_, k) => (k + 1) % pairs.length);
@@ -79,6 +71,7 @@ function Match({ pairs, onDone }: { pairs: [string, string][]; onDone: () => voi
   const [b, setB] = useState<number | null>(null);
   const [matched, setMatched] = useState<number[]>([]);
   const [miss, setMiss] = useState<[number, number] | null>(null);
+  const misses = useRef(0);
   useEffect(() => {
     if (a === null || b === null) return;
     if (pairs[a][1] === right[b]) {
@@ -86,6 +79,7 @@ function Match({ pairs, onDone }: { pairs: [string, string][]; onDone: () => voi
       setA(null);
       setB(null);
     } else {
+      misses.current++;
       setMiss([a, b]);
       const t = setTimeout(() => {
         setMiss(null);
@@ -96,7 +90,7 @@ function Match({ pairs, onDone }: { pairs: [string, string][]; onDone: () => voi
     }
   }, [a, b, pairs, right]);
   useEffect(() => {
-    if (matched.length === pairs.length) onDone();
+    if (pairs.length && matched.length === pairs.length) onDone(misses.current);
   }, [matched, pairs.length, onDone]);
   const cell = (on: boolean, done: boolean, bad: boolean) =>
     `flex min-h-16 w-full items-center rounded-[18px] px-4 text-left text-[15px] font-semibold ring-2 ring-inset transition ${done ? "bg-good-tint text-good ring-good/40 opacity-60" : bad ? "bg-bad-tint text-bad ring-bad" : on ? "bg-accent-tint ring-accent" : "bg-white ring-night/10 hover:ring-night/30"}`;
@@ -127,52 +121,66 @@ function Match({ pairs, onDone }: { pairs: [string, string][]; onDone: () => voi
   );
 }
 
-function Flashcard({ word, accent }: { word: Word; accent: AccentId }) {
+function Flashcard({ card, accent, speed }: { card: Card; accent: AccentId; speed: number }) {
   const [flip, setFlip] = useState(false);
-  const p = usePlayback(1400);
-  const s = useProto();
-  const saved = s.saved.includes(word.id);
+  const p = useSpeech(card.word, accent, speed);
+  const { isSaved, toggle } = useSaved();
+  const saved = isSaved(card.id);
   return (
     <div className="flex flex-col items-center gap-5">
-      <button type="button" onClick={() => setFlip((f) => !f)} aria-label={flip ? `Show the word ${word.word}` : `Show what ${word.word} means`} className="relative h-[300px] w-full max-w-[460px] [perspective:1200px]">
+      <button type="button" onClick={() => setFlip((f) => !f)} aria-label={flip ? `Show the word ${card.word}` : `Show what ${card.word} means`} className="relative h-[300px] w-full max-w-[460px] [perspective:1200px]">
         <motion.div className="relative h-full w-full [transform-style:preserve-3d]" animate={{ rotateY: flip ? 180 : 0 }} transition={{ type: "spring", stiffness: 220, damping: 24 }}>
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-[32px] bg-accent text-on-accent shadow-lift [backface-visibility:hidden]">
-            <span className="voice text-[clamp(44px,6vw,64px)] leading-none">{word.word}</span>
-            <span className="text-[15px] opacity-80">{word.ipa}</span>
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-[32px] bg-accent p-6 text-center text-on-accent shadow-lift [backface-visibility:hidden]">
+            <span className="voice text-[clamp(36px,6vw,60px)] leading-none">{card.word}</span>
+            {card.ipa && <span className="text-[15px] opacity-80">{card.ipa}</span>}
             <span className="mt-6 text-sm font-semibold opacity-80">Tap to flip</span>
           </div>
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-[32px] bg-white p-8 text-center shadow-lift ring-2 ring-accent [backface-visibility:hidden] [transform:rotateY(180deg)]">
-            <span className="text-2xl font-semibold">{word.meaning}</span>
-            <span className="text-[17px] text-night/75">“{word.example}”</span>
-            {word.elsewhere && <span className="mt-2 rounded-full bg-accent-tint px-3 py-1 text-sm font-semibold text-accent-deep">{word.elsewhere}</span>}
+            <span className="text-2xl font-semibold">{card.meaning}</span>
+            {card.example && <span className="text-[17px] text-night/75">“{card.example}”</span>}
+            {card.elsewhere && <span className="mt-2 rounded-full bg-accent-tint px-3 py-1 text-sm font-semibold text-accent-deep">{card.elsewhere}</span>}
           </div>
         </motion.div>
       </button>
       <div className="flex items-center gap-3">
-        <PlayButton label={`“${word.word}” in ${ACCENTS[accent].long}`} playing={p.playing} onClick={p.toggle} size={52} />
-        <Button variant={saved ? "soft" : "light"} icon="bookmark" onClick={() => toggleSaved(word.id)} aria-pressed={saved}>
-          {saved ? "Saved" : "Save word"}
+        <PlayButton label={`“${card.word}” in ${ACCENTS[accent].long}`} playing={p.playing} onClick={p.toggle} size={52} />
+        <Button variant={saved ? "soft" : "light"} icon="bookmark" onClick={() => toggle(card.id)} aria-pressed={saved}>
+          {saved ? "Saved" : "Save"}
         </Button>
       </div>
     </div>
   );
 }
 
+function ListenClip({ text, accent, speed, reveal }: { text: string; accent: AccentId; speed: number; reveal: boolean }) {
+  const play = useSpeech(text, accent, speed);
+  const slow = useSpeech(text, accent, Math.min(speed, 0.75));
+  return (
+    <div className="flex items-center gap-4 rounded-[28px] bg-accent-tint p-4">
+      <PlayButton label="the clip" playing={play.playing} onClick={play.toggle} size={64} />
+      <div className="min-w-0 flex-1">
+        <Waveform seed={text} bars={44} height={48} progress={play.playing ? play.progress : slow.progress} playing={play.playing || slow.playing} onSeek={play.seek} />
+        <p className={`mt-2 text-[15px] font-medium transition-opacity ${reveal ? "opacity-100" : "opacity-0"}`} aria-hidden={!reveal}>
+          “{text}”
+        </p>
+      </div>
+      <PlayButton label="the clip slowly" playing={slow.playing} onClick={slow.toggle} size={44} variant="white" slow />
+    </div>
+  );
+}
+
 /* ── Completion ────────────────────────────────────────────────────────── */
 
-export function Complete({ lesson, unit, correct, total, secs, as: H = "h1" }: { lesson: Lesson; unit: Unit; correct: number; total: number; secs: number; as?: "h1" | "h2" | "h3" }) {
+export function Complete({ lesson, result, secs, as: H = "h1" }: { lesson: Lesson; result: LessonResult; secs: number; as?: "h1" | "h2" | "h3" }) {
   const reduce = useReducedMotion();
-  const s = useProto();
   const [aura, setAura] = useState(0);
   const [fire, setFire] = useState(0);
-  const target = lesson.aura + (correct === total ? 10 : 0);
-  const streak = s.fresh ? 1 : LEARNER.streak + 1;
-  const next = unit.lessons[lesson.index] ?? unitsFor(lesson.accent)[unit.n]?.lessons[0];
-  const firstEver = s.fresh;
-  const badge = BADGES.find((b) => b.id === (firstEver ? "first-words" : "streak-30"))!;
+  const target = result.aura;
+  const badge = result.badges[0];
+  const next = result.next;
   useEffect(() => {
     setFire(1);
-    if (reduce) {
+    if (reduce || target === 0) {
       setAura(target);
       return;
     }
@@ -199,38 +207,61 @@ export function Complete({ lesson, unit, correct, total, secs, as: H = "h1" }: {
         <Mascot accent={lesson.accent} mood="grin" size={150} bob />
       </motion.div>
       <div>
-        <p className="voice text-[clamp(30px,4vw,44px)] leading-tight text-accent-deep">{PRAISE[lesson.accent][0]}</p>
+        <p className="voice text-[clamp(30px,4vw,44px)] leading-tight text-accent-deep">{PRAISE[lesson.accent][result.stars >= 3 ? 0 : result.stars === 2 ? 1 : 2]}</p>
         <KineticText as={H} trigger="mount" delay={0.35} text="Lesson complete" className="display mt-1 text-[clamp(40px,6vw,72px)]" />
         <p className="mt-2 text-[17px] text-night/75">{lesson.title}</p>
+        <p className="mt-2 inline-flex items-center gap-1 text-au-deep" aria-label={`${result.stars} of 3 stars`}>
+          {[1, 2, 3].map((n) => (
+            <Icon key={n} name="star" size={26} filled={n <= result.stars} className={n <= result.stars ? "" : "text-night/15"} />
+          ))}
+        </p>
       </div>
       <div className="grid w-full max-w-[520px] grid-cols-3 gap-3" aria-live="polite">
         {stat("Aura earned", `+${aura}`, "bg-aura-tint text-aura-deep", 0)}
-        {stat("Correct", `${correct}/${total}`, "bg-good-tint text-good", 1)}
+        {stat("Correct", `${result.correct}/${result.total}`, "bg-good-tint text-good", 1)}
         {stat("Time", `${Math.max(1, Math.round(secs / 60))} min`, "bg-white", 2)}
       </div>
-      <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.95 }} className="flex w-full max-w-[520px] items-center gap-4 rounded-[24px] bg-flame-tint p-4 text-left">
-        <motion.span animate={reduce ? {} : { scale: [1, 1.25, 1] }} transition={{ delay: 1.1, duration: 0.6 }}>
-          <Icon name="flame" size={36} className="text-flame" />
-        </motion.span>
-        <div>
-          <p className="font-semibold text-[#a83f00]">{streak}-day streak</p>
-          <p className="text-sm text-[#a83f00]/80">{firstEver ? "Your first flame. Come back tomorrow to keep it lit." : "Another day in the bag. Keep it going tomorrow."}</p>
+      {!result.first && <p className="-mt-2 text-[14px] text-mute">Replays earn 5 Aura once a day.</p>}
+      {result.streak > 0 && (
+        <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.95 }} className="flex w-full max-w-[520px] items-center gap-4 rounded-[24px] bg-flame-tint p-4 text-left">
+          <motion.span animate={reduce ? {} : { scale: [1, 1.25, 1] }} transition={{ delay: 1.1, duration: 0.6 }}>
+            <Icon name="flame" size={36} className="text-flame" />
+          </motion.span>
+          <div>
+            <p className="font-semibold text-[#a83f00]">{result.streak}-day streak</p>
+            <p className="text-sm text-[#a83f00]/80">{result.streak === 1 ? "Your first flame. Come back tomorrow to keep it lit." : "Another day in the bag. Keep it going tomorrow."}</p>
+          </div>
+        </motion.div>
+      )}
+      {badge && (
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.25 }} className="flex w-full max-w-[520px] items-center gap-4 rounded-[24px] bg-night p-4 text-left text-white">
+          <Medal badge={badge} size={56} />
+          <div>
+            <p className="text-sm text-white/65">Badge unlocked</p>
+            <p className="font-semibold">{badge.name}</p>
+            <p className="text-sm text-white/65">{badge.how}</p>
+          </div>
+        </motion.div>
+      )}
+      {result.learned.length > 0 && (
+        <div className="w-full max-w-[520px] text-left">
+          <p className="text-sm font-semibold text-mute">In this lesson</p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {result.learned.map((w) => (
+              <li key={w} className="rounded-full bg-white px-3 py-1.5 text-[14px] font-semibold ring-1 ring-night/[0.08]">
+                {w}
+              </li>
+            ))}
+          </ul>
         </div>
-      </motion.div>
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.25 }} className="flex w-full max-w-[520px] items-center gap-4 rounded-[24px] bg-night p-4 text-left text-white">
-        <Medal badge={{ ...badge, got: "Today" }} size={56} />
-        <div>
-          <p className="text-sm text-white/65">{firstEver ? "Badge unlocked" : "Badge progress"}</p>
-          <p className="font-semibold">{firstEver ? badge.name : `${badge.name}: ${(badge.progress?.[0] ?? 0) + 1} of ${badge.progress?.[1] ?? 30} days`}</p>
-        </div>
-      </motion.div>
+      )}
       <div className="mt-2 flex w-full max-w-[520px] flex-col gap-3 sm:flex-row">
-        {next && (
+        {next && next.status !== "locked" && (
           <ButtonLink href={`/play/${next.id}`} variant="accent" size="lg" block iconRight="arrowRight">
             Next lesson
           </ButtonLink>
         )}
-        <ButtonLink href="/home" variant="light" size="lg" block onClick={() => setProto({ fresh: false })}>
+        <ButtonLink href="/home" variant="light" size="lg" block>
           Back to home
         </ButtonLink>
       </div>
@@ -240,50 +271,109 @@ export function Complete({ lesson, unit, correct, total, secs, as: H = "h1" }: {
 
 /* ── Player ────────────────────────────────────────────────────────────── */
 
-export function Player({ lesson, unit }: { lesson: Lesson; unit: Unit }) {
+type Results = Map<number, boolean>;
+
+export function Player({ data }: { data: LessonData }) {
+  const { lesson, unit, steps, cards } = data;
   const accent = lesson.accent;
   const router = useRouter();
-  const steps = useMemo(() => buildSteps(accent), [accent]);
+  const { learner } = useLearner();
+  const speed = learner.prefs.speed ?? 1;
   const [i, setI] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
   const [checked, setChecked] = useState<null | "right" | "wrong">(null);
   const [ready, setReady] = useState(false);
-  const [correct, setCorrect] = useState(0);
   const [quit, setQuit] = useState(false);
   const [start] = useState(() => Date.now());
   const [end, setEnd] = useState(0);
-  const play = usePlayback(2200);
-  const step = steps[i];
+  const results = useRef<Results>(new Map());
+  const [result, setResult] = useState<LessonResult | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const step = steps[i] as Step | undefined;
   const finished = i >= steps.length;
-  const graded = step && (step.t === "listen" || step.t === "gap");
-  const scored = steps.filter((x) => x.t === "listen" || x.t === "gap" || x.t === "match" || x.t === "speak").length;
+
+  useEffect(() => {
+    track("lesson_start", { lesson: lesson.id });
+  }, [lesson.id]);
+
+  const save = useCallback(async () => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const seconds = Math.min(3600, Math.round(((end || Date.now()) - start) / 1000));
+      const r = await api<LessonResult>(`/api/lessons/${encodeURIComponent(lesson.id)}/complete`, {
+        body: { results: [...results.current].map(([s, correct]) => ({ step: s, correct })), seconds },
+      });
+      setResult(r);
+      refreshProgress();
+    } catch (e) {
+      setSaveError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  }, [end, start, lesson.id]);
+
+  useEffect(() => {
+    if (finished && !result && !saving && !saveError) save();
+  }, [finished, result, saving, saveError, save]);
+
+  const record = (ok: boolean) => {
+    // First try only: going back over a step doesn't change its result.
+    if (!results.current.has(i)) results.current.set(i, ok);
+  };
 
   const advance = () => {
     setPick(null);
     setChecked(null);
     setReady(false);
-    play.reset();
     if (i + 1 >= steps.length) setEnd(Date.now());
     setI((n) => n + 1);
   };
   const check = () => {
-    if (!graded || pick === null) return;
+    if (!step || !isPick(step) || pick === null) return;
     const ok = pick === step.answer;
     setChecked(ok ? "right" : "wrong");
-    if (ok) setCorrect((c) => c + 1);
+    record(ok);
   };
+  const onMatched = useCallback(
+    (misses: number) => {
+      if (!results.current.has(i)) results.current.set(i, misses === 0);
+      setReady(true);
+    },
+    [i],
+  );
 
   if (finished)
     return (
       <div data-accent={accent} className="min-h-dvh bg-accent-tint">
         <main id="main" className="shell flex max-w-[720px] flex-col items-center py-10 sm:py-16">
-          <Complete lesson={lesson} unit={unit} correct={correct} total={scored} secs={(end - start) / 1000} />
+          {result ? (
+            <Complete lesson={lesson} result={result} secs={(end - start) / 1000} />
+          ) : saveError ? (
+            <div role="alert" className="flex flex-col items-center gap-4 py-16 text-center">
+              <Mascot accent={accent} mood="sad" size={120} />
+              <h1 className="display-tight text-[clamp(28px,4vw,40px)]">We couldn&apos;t save that lesson</h1>
+              <p className="max-w-[40ch] text-night/75">{saveError}</p>
+              <Button variant="accent" size="lg" icon="refresh" onClick={save} disabled={saving}>
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-4 py-24 text-center" aria-busy="true">
+              <Mascot accent={accent} mood="talk" size={120} bob />
+              <p className="text-lg font-semibold">Adding up your Aura…</p>
+            </div>
+          )}
         </main>
       </div>
     );
 
+  if (!step) return null;
+  const graded = isPick(step);
   const praise = PRAISE[accent][i % 4];
   const canCheck = graded ? pick !== null : step.t === "intro" || step.t === "card" || ready;
+  const card = step.t === "card" ? cards[step.item] : undefined;
 
   return (
     <div data-accent={accent} className="flex min-h-dvh flex-col">
@@ -303,12 +393,14 @@ export function Player({ lesson, unit }: { lesson: Lesson; unit: Unit }) {
                 <Mascot accent={accent} mood="talk" size={150} bob />
                 <div className="relative max-w-[480px] rounded-[28px] bg-accent-tint px-6 py-5">
                   <p className="text-sm font-semibold text-accent-deep">
-                    Unit {unit.n} · {KIND[lesson.kind].label}
+                    Unit {unit.n}: {KIND[lesson.kind].label}
                   </p>
                   <h1 id={`step-${i}`} className="display-tight mt-1 text-[clamp(30px,4vw,44px)]">
                     {lesson.title}
                   </h1>
-                  <p className="mt-2 text-[16px] text-night/75">Listen, learn a word, match some expressions, then say one out loud. About {lesson.minutes} minutes.</p>
+                  <p className="mt-2 text-[16px] text-night/75">
+                    {outline(steps)} About {lesson.minutes} minutes.
+                  </p>
                 </div>
               </div>
             )}
@@ -318,15 +410,20 @@ export function Player({ lesson, unit }: { lesson: Lesson; unit: Unit }) {
                 <h1 id={`step-${i}`} className="display-tight text-[clamp(26px,3vw,36px)]">
                   {step.prompt}
                 </h1>
-                <div className="flex items-center gap-4 rounded-[28px] bg-accent-tint p-4">
-                  <PlayButton label="the clip" playing={play.playing} onClick={play.toggle} size={64} />
-                  <div className="min-w-0 flex-1">
-                    <Waveform seed={step.text} bars={44} height={48} progress={play.progress} playing={play.playing} onSeek={play.seek} />
-                    <p className={`mt-2 text-[15px] font-medium transition-opacity ${checked ? "opacity-100" : "opacity-0"}`} aria-hidden={!checked}>
-                      “{step.text}”
-                    </p>
-                  </div>
+                <ListenClip text={step.text} accent={accent} speed={speed} reveal={!!checked} />
+                <div className="flex flex-col gap-3" role="group" aria-label="Answers">
+                  {step.options.map((o, k) => (
+                    <Option key={o} text={o} disabled={!!checked} onClick={() => setPick(k)} state={checked ? (k === step.answer ? "right" : k === pick ? "wrong" : "idle") : pick === k ? "picked" : "idle"} />
+                  ))}
                 </div>
+              </>
+            )}
+
+            {step.t === "choice" && (
+              <>
+                <h1 id={`step-${i}`} className="display-tight text-[clamp(24px,3vw,34px)]">
+                  {step.prompt}
+                </h1>
                 <div className="flex flex-col gap-3" role="group" aria-label="Answers">
                   {step.options.map((o, k) => (
                     <Option key={o} text={o} disabled={!!checked} onClick={() => setPick(k)} state={checked ? (k === step.answer ? "right" : k === pick ? "wrong" : "idle") : pick === k ? "picked" : "idle"} />
@@ -338,18 +435,18 @@ export function Player({ lesson, unit }: { lesson: Lesson; unit: Unit }) {
             {step.t === "card" && (
               <>
                 <h1 id={`step-${i}`} className="display-tight text-[clamp(26px,3vw,36px)]">
-                  New word
+                  {card?.ipa ? "New word" : "New expression"}
                 </h1>
-                <Flashcard word={step.word} accent={accent} />
+                {card ? <Flashcard card={card} accent={accent} speed={speed} /> : <p className="text-mute">This card isn&apos;t available right now. Carry on.</p>}
               </>
             )}
 
             {step.t === "match" && (
               <>
                 <h1 id={`step-${i}`} className="display-tight text-[clamp(26px,3vw,36px)]">
-                  Match each expression to its meaning
+                  Match each one to its meaning
                 </h1>
-                <Match pairs={step.pairs} onDone={() => setReady(true)} />
+                <Match pairs={step.pairs} onDone={onMatched} />
               </>
             )}
 
@@ -392,13 +489,14 @@ export function Player({ lesson, unit }: { lesson: Lesson; unit: Unit }) {
                 <h1 id={`step-${i}`} className="display-tight text-[clamp(26px,3vw,36px)]">
                   Say it out loud
                 </h1>
-                <p className="-mt-3 text-[16px] text-mute">Means: {step.meaning}</p>
+                {step.meaning && <p className="-mt-3 text-[16px] text-mute">{step.meaning}</p>}
                 <div className="rounded-[32px] bg-white p-6 ring-1 ring-night/[0.06] sm:p-8">
                   <SpeakPanel
                     text={step.text}
                     accent={accent}
+                    itemRef={step.item}
                     onScored={(sc) => {
-                      if (!ready && sc >= 60) setCorrect((c) => c + 1);
+                      record(sc >= 65);
                       setReady(true);
                     }}
                   />
@@ -455,14 +553,14 @@ export function Player({ lesson, unit }: { lesson: Lesson; unit: Unit }) {
                 className="min-w-[160px]"
                 style={checked === "right" ? ({ background: "#0B8F5C", color: "#fff", "--ledge": "#06603d" } as React.CSSProperties) : undefined}
               >
-                {step.t === "intro" ? "Let's go" : step.t === "card" ? "Got it" : "Continue"}
+                {step.t === "intro" ? "Let's go" : step.t === "card" ? "Got it" : i + 1 >= steps.length ? "Finish" : "Continue"}
               </Button>
             )}
           </div>
         </div>
       </div>
 
-      <Sheet open={quit} onClose={() => setQuit(false)} title="Leave this lesson?" description="You'll lose your progress in this lesson. Your streak is safe." accent={accent}>
+      <Sheet open={quit} onClose={() => setQuit(false)} title="Leave this lesson?" description="This lesson won't be saved. Your streak and Aura so far are safe." accent={accent}>
         <div className="flex flex-col items-center gap-4 pt-2">
           <Mascot accent={accent} mood="sad" size={110} />
           <div className="flex w-full flex-col gap-3">

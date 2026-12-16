@@ -7,8 +7,10 @@ import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
 import { AccentBadge, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { ButtonLink, Segmented } from "@/design/ui";
-import { BADGES, LEARNER, TRACKS } from "@/mock/learning";
-import { useProto } from "@/prototype/store";
+import type { Badge } from "@/content/badges";
+import { useApi } from "@/lib/api";
+import type { ProgressData } from "@/lib/types";
+import { Loadable } from "../app/Loadable";
 import { ProgressHeader } from "./ProgressNav";
 import { AuraLevel, Medal, StreakFlame } from "./widgets";
 
@@ -18,26 +20,17 @@ const INK = "#7C5CFF";
 const MARK: Record<AccentId, string> = { uk: "#DA3224", us: "#2D4EF5", au: "#E0A300" };
 const HEAT = ["#ECEAF4", "#D9CFFF", "#A893FF", "#7C5CFF", "#4A2DC4"];
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const TODAY = 3;
-
-/* Example minutes for the last four weeks, Monday first. Null = still to come. */
-const FOUR_WEEKS: (number | null)[][] = [
-  [12, 0, 8, 16, 10, 22, 5],
-  [10, 14, 7, 11, 9, 25, 6],
-  LEARNER.lastWeek,
-  [...LEARNER.week.slice(0, TODAY + 1), null, null, null],
-];
 
 const fmtMins = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`);
 
 /* ── This week: columns against the daily goal ─────────────────────────── */
 
-function WeekChart({ goal, empty }: { goal: number; empty: boolean }) {
+function WeekChart({ goal, week, today: TODAY }: { goal: number; week: number[]; today: number }) {
   const reduce = useReducedMotion();
   const [view, setView] = useState<"chart" | "table">("chart");
   const [hover, setHover] = useState<number | null>(null);
-  const week = empty ? [0, 0, 0, 0, 0, 0, 0] : LEARNER.week;
-  const max = 20;
+  // Scale to the bigger of the goal and the best day, with headroom, so the goal line always shows.
+  const max = Math.max(goal * 1.5, ...week) || 1;
   const H = 168;
   const total = week.reduce((a, b) => a + b, 0);
   const hit = week.slice(0, TODAY + 1).filter((m) => m >= goal).length;
@@ -136,14 +129,14 @@ function WeekChart({ goal, empty }: { goal: number; empty: boolean }) {
 
 /* ── Accents: where the time went, and how far along each path is ──────── */
 
-function AccentSplit({ empty }: { empty: boolean }) {
+function AccentSplit({ empty, tracks: TRACKS }: { empty: boolean; tracks: ProgressData["accents"] }) {
   const total = ACCENT_ORDER.reduce((a, id) => a + TRACKS[id].minutes, 0);
   return (
     <section aria-labelledby="acc-h" className="rounded-[32px] bg-white p-6 ring-1 ring-night/[0.06] sm:p-7">
       <h2 id="acc-h" className="text-lg font-semibold">
         Your three accents
       </h2>
-      {empty ? (
+      {empty || !total ? (
         <p className="mt-2 text-mute">Time and lessons for each accent show up here after your first lesson.</p>
       ) : (
         <>
@@ -171,7 +164,8 @@ function AccentSplit({ empty }: { empty: boolean }) {
       <ul className="mt-6 flex flex-col divide-y divide-night/[0.06]">
         {ACCENT_ORDER.map((id) => {
           const T = TRACKS[id];
-          const done = empty ? 0 : T.done;
+          const done = T.done;
+          const pct = T.total ? done / T.total : 0;
           return (
             <li key={id}>
               <Link href={ACCENTS[id].href} className="group flex items-center gap-4 py-4">
@@ -186,8 +180,8 @@ function AccentSplit({ empty }: { empty: boolean }) {
                       {done} of {T.total} lessons
                     </span>
                   </span>
-                  <span className="mt-2 block h-2 w-full overflow-hidden rounded-full bg-night/[0.07]" role="progressbar" aria-valuenow={Math.round((done / T.total) * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${ACCENTS[id].long} lessons`}>
-                    <span className="block h-full rounded-full" style={{ width: `${(done / T.total) * 100}%`, background: MARK[id] }} />
+                  <span className="mt-2 block h-2 w-full overflow-hidden rounded-full bg-night/[0.07]" role="progressbar" aria-valuenow={Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${ACCENTS[id].long} lessons`}>
+                    <span className="block h-full rounded-full" style={{ width: `${pct * 100}%`, background: MARK[id] }} />
                   </span>
                   {!empty && (
                     <span className="mt-1.5 block text-[13px] text-mute">
@@ -207,11 +201,10 @@ function AccentSplit({ empty }: { empty: boolean }) {
 
 /* ── Skills: accuracy as horizontal bars ──────────────────────────────── */
 
-function Skills({ empty }: { empty: boolean }) {
-  const entries = Object.entries(LEARNER.skills) as [keyof typeof LEARNER.skills, number][];
-  const weakest = entries.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+function Skills({ skills, weakest }: { skills: ProgressData["skills"]; weakest: ProgressData["weakest"] }) {
+  const entries = Object.entries(skills) as [string, number | null][];
+  const empty = entries.every(([, v]) => v === null);
   const reduce = useReducedMotion();
-  const href: Record<string, string> = { Speaking: "speaking", Listening: "listening", Pronunciation: "pronunciation", Vocabulary: "vocabulary", Grammar: "grammar", Slang: "slang" };
   return (
     <section aria-labelledby="skills-h" className="rounded-[32px] bg-white p-6 ring-1 ring-night/[0.06] sm:p-7">
       <h2 id="skills-h" className="text-lg font-semibold">
@@ -227,8 +220,11 @@ function Skills({ empty }: { empty: boolean }) {
               <li key={k} className="grid grid-cols-[112px_minmax(0,1fr)] items-center gap-3">
                 <span className="text-[15px] font-semibold">
                   {k}
-                  {k === weakest && <span className="block text-[12px] font-semibold text-mute">Weakest</span>}
+                  {k === weakest?.name && <span className="block text-[12px] font-semibold text-mute">Weakest</span>}
                 </span>
+                {v === null ? (
+                  <span className="text-[14px] text-mute">Not enough answers yet</span>
+                ) : (
                 <span className="flex items-center gap-2">
                   <span className="relative h-3 flex-1">
                     <motion.span
@@ -241,12 +237,15 @@ function Skills({ empty }: { empty: boolean }) {
                   </span>
                   <span className="w-9 text-right text-[14px] font-semibold tabular">{Math.round(v * 100)}%</span>
                 </span>
+                )}
               </li>
             ))}
           </ul>
-          <ButtonLink href={`/practice/${href[weakest]}`} variant="soft" size="sm" icon="target" className="mt-6">
-            Practise {weakest.toLowerCase()}
-          </ButtonLink>
+          {weakest && (
+            <ButtonLink href={weakest.href} variant="soft" size="sm" icon="target" className="mt-6">
+              Practise {weakest.name.toLowerCase()}
+            </ButtonLink>
+          )}
         </>
       )}
     </section>
@@ -255,11 +254,10 @@ function Skills({ empty }: { empty: boolean }) {
 
 /* ── Last four weeks: one cell per day, darker = more minutes ──────────── */
 
-function FourWeeks({ empty }: { empty: boolean }) {
+function FourWeeks({ empty, weeks: data, today: TODAY }: { empty: boolean; weeks: (number | null)[][]; today: number }) {
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const level = (m: number | null) => (m === null ? -1 : m === 0 ? 0 : m < 8 ? 1 : m < 13 ? 2 : m < 20 ? 3 : 4);
   const weekLabel = ["3 weeks ago", "2 weeks ago", "Last week", "This week"];
-  const data = empty ? FOUR_WEEKS.map((w, wi) => w.map((m, di) => (m === null ? null : wi === 3 && di === TODAY ? 0 : 0))) : FOUR_WEEKS;
   const info = focus ? `${DAYS[focus[1]]}, ${weekLabel[focus[0]].toLowerCase()}: ${data[focus[0]][focus[1]] ?? 0} min` : empty ? "Your first square fills in after today's practice." : "Point at a day to see its minutes.";
   return (
     <section aria-labelledby="month-h" className="rounded-[32px] bg-white p-6 ring-1 ring-night/[0.06] sm:p-7">
@@ -315,9 +313,8 @@ function FourWeeks({ empty }: { empty: boolean }) {
 
 /* ── Latest badges ────────────────────────────────────────────────────── */
 
-function LatestBadges({ empty }: { empty: boolean }) {
-  const got = BADGES.filter((b) => b.got).slice(-3).reverse();
-  const next = BADGES.filter((b) => !b.got && b.progress).slice(0, 2);
+function LatestBadges({ got, next, aim }: { got: Badge[]; next: Badge[]; aim: Badge[] }) {
+  const empty = got.length === 0;
   return (
     <section aria-labelledby="badges-h" className="flex flex-col rounded-[32px] bg-white p-6 ring-1 ring-night/[0.06] sm:p-7">
       <div className="flex items-center justify-between gap-3">
@@ -329,7 +326,7 @@ function LatestBadges({ empty }: { empty: boolean }) {
         </Link>
       </div>
       <ul className="mt-4 grid grid-cols-3 gap-3">
-        {(empty ? BADGES.slice(0, 3).map((b) => ({ ...b, got: undefined })) : got).map((b) => (
+        {(empty ? aim : got).map((b) => (
           <li key={b.id} className="flex flex-col items-center gap-2 rounded-[22px] bg-paper p-4 text-center">
             <Medal badge={b} size={64} />
             <span className="text-[14px] leading-tight font-semibold">{b.name}</span>
@@ -337,7 +334,7 @@ function LatestBadges({ empty }: { empty: boolean }) {
           </li>
         ))}
       </ul>
-      {!empty && (
+      {next.length > 0 && (
         <ul className="mt-5 flex flex-col gap-3">
           {next.map((b) => (
             <li key={b.id} className="flex items-center gap-3">
@@ -363,19 +360,17 @@ function LatestBadges({ empty }: { empty: boolean }) {
 
 /* ── Page ─────────────────────────────────────────────────────────────── */
 
-export function ProgressView() {
-  const s = useProto();
-  const empty = s.fresh || s.sim.empty;
-  const L = LEARNER;
+function ProgressPage({ d }: { d: ProgressData }) {
+  const empty = d.empty;
   const totals = [
-    { label: "Time practised", value: empty ? "0 min" : fmtMins(L.minutesTotal) },
-    { label: "Words learned", value: empty ? "0" : L.wordsLearned.toLocaleString("en-GB") },
-    { label: "Lessons finished", value: empty ? "0" : String(L.lessonsDone) },
-    { label: "Time speaking", value: empty ? "0 min" : fmtMins(L.speakingMinutes) },
+    { label: "Time practised", value: fmtMins(d.totals.minutesTotal) },
+    { label: "Words learned", value: d.totals.wordsLearned.toLocaleString("en-GB") },
+    { label: "Lessons finished", value: String(d.totals.lessonsDone) },
+    { label: "Time speaking", value: fmtMins(d.totals.speakingMinutes) },
   ];
   return (
     <div className="shell-wide pt-6 sm:pt-10">
-      <ProgressHeader title="Progress" sub={empty ? "Everything you do lands here. Finish a lesson and watch it fill up." : "How much you've practised, how each accent is going, and where to focus next."} demo={!empty} />
+      <ProgressHeader title="Progress" sub={empty ? "Everything you do lands here. Finish a lesson and watch it fill up." : "How much you've practised, how each accent is going, and where to focus next."} />
 
       {empty && (
         <div className="mt-8 flex flex-col items-center gap-4 rounded-[32px] bg-aura-tint p-6 text-center sm:flex-row sm:text-left">
@@ -391,28 +386,24 @@ export function ProgressView() {
       )}
 
       <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <WeekChart goal={s.minutes} empty={empty} />
+        <WeekChart goal={d.goal} week={d.week} today={d.weekday} />
         <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-1">
           <section aria-labelledby="streak-h" className="flex items-center gap-5 rounded-[32px] bg-flame-tint p-6">
-            <StreakFlame n={empty ? 0 : L.streak} size={76} />
+            <StreakFlame n={d.streak.current} size={76} />
             <div>
               <h2 id="streak-h" className="text-lg font-semibold text-[#a83f00]">
-                {empty ? "No streak yet" : `${L.streak}-day streak`}
+                {d.streak.current ? `${d.streak.current}-day streak` : "No streak yet"}
               </h2>
-              <p className="text-[15px] text-[#a83f00]/80">{empty ? "Practise today to start one." : `Best: ${L.bestStreak} days · ${L.freezes} streak freezes saved`}</p>
+              <p className="text-[15px] text-[#a83f00]/80">
+                {!d.streak.current ? "Practise today to start one." : d.streak.doneToday ? `Best: ${d.streak.best} days` : `Practise today to keep it. Best: ${d.streak.best} days`}
+              </p>
             </div>
           </section>
           <section aria-label="Level" className="rounded-[32px] bg-white p-6 ring-1 ring-night/[0.06]">
-            {empty ? (
-              <p className="text-mute">You&apos;ll start at level 1 and earn aura for every lesson, challenge and conversation.</p>
-            ) : (
-              <>
-                <AuraLevel />
-                <Link href="/achievements" className="mt-4 inline-flex min-h-10 items-center gap-1 text-[15px] font-semibold underline decoration-2 underline-offset-4">
-                  See your badges
-                </Link>
-              </>
-            )}
+            <AuraLevel aura={d.level.aura} />
+            <Link href="/achievements" className="mt-4 inline-flex min-h-10 items-center gap-1 text-[15px] font-semibold underline decoration-2 underline-offset-4">
+              See your badges
+            </Link>
           </section>
         </div>
       </div>
@@ -427,11 +418,20 @@ export function ProgressView() {
       </dl>
 
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <AccentSplit empty={empty} />
-        <Skills empty={empty} />
-        <FourWeeks empty={empty} />
-        <LatestBadges empty={empty} />
+        <AccentSplit empty={empty} tracks={d.accents} />
+        <Skills skills={d.skills} weakest={d.weakest} />
+        <FourWeeks empty={empty} weeks={d.fourWeeks} today={d.weekday} />
+        <LatestBadges got={d.latestBadges} next={d.latestBadges.length ? d.nextBadges : []} aim={d.aimFor} />
       </div>
     </div>
+  );
+}
+
+export function ProgressView() {
+  const { data, error, mutate } = useApi<ProgressData>("/api/progress");
+  return (
+    <Loadable data={data} error={error} retry={() => mutate()}>
+      {(d) => <ProgressPage d={d} />}
+    </Loadable>
   );
 }

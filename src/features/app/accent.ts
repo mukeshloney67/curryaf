@@ -2,16 +2,16 @@
 
 import { usePathname } from "next/navigation";
 import type { AccentId } from "@/design/accents";
-import { useProto } from "@/prototype/store";
+import { useMe } from "@/lib/session";
 
 const BY_PATH: Record<string, AccentId> = { australian: "au", british: "uk", american: "us" };
 
 /** The accent the learner is in right now: the accent page they're on, otherwise their last choice. */
 export function useAppAccent(): AccentId {
   const path = usePathname();
-  const s = useProto();
+  const { learner } = useMe();
   const seg = path.split("/")[1] ?? "";
-  return BY_PATH[seg] ?? s.accent;
+  return BY_PATH[seg] ?? learner?.accent ?? "uk";
 }
 
 export const GREETINGS: Record<AccentId, (name: string) => { hi: string; nudge: string }> = {

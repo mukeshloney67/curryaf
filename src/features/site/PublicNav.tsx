@@ -9,7 +9,7 @@ import { AccentBadge, Logo } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { ButtonLink } from "@/design/ui";
 import { RollText, ScrollRuler, SmoothScroll } from "@/design/kinetic";
-import { useHydrated, useProto } from "@/prototype/store";
+import { useMe } from "@/lib/session";
 
 export const PUBLIC_LINKS = [
   { href: "/how-it-works", label: "How it works" },
@@ -22,11 +22,10 @@ export const PUBLIC_LINKS = [
 /** `ruler` adds the scroll progress ticks on the right edge (long pages only). */
 export function PublicNav({ tone = "paper", ruler = false }: { tone?: "paper" | "clear"; ruler?: boolean }) {
   const path = usePathname();
-  const s = useProto();
-  const hydrated = useHydrated();
+  const { signedIn: who } = useMe();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const signedIn = hydrated && s.signedIn;
+  const signedIn = !!who;
 
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {

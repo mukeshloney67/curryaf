@@ -1,10 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ACCENTS, type AccentId } from "@/design/accents";
 import { AccentMark, Mascot, type Mood } from "@/design/brand";
-import { fakeScores, LiveWave, PlayButton, scoreTone, useKaraoke, usePlayback, useRecorder, Waveform } from "@/design/audio";
+import { LiveWave, PlayButton, scoreTone, useKaraoke, Waveform } from "@/design/audio";
+import { scoreSpeech } from "@/content/scoring";
+import { useMic, useSpeech } from "@/lib/speech";
 import { Icon } from "@/design/icons";
 import { ParallaxBox, Scene } from "@/design/scenes";
 import { ProgressRing } from "@/design/ui";
@@ -41,20 +43,20 @@ function Postmark({ id }: { id: AccentId }) {
 }
 
 /**
- * The hero postcard: a scene, an expression in the accent's own typeface,
- * a pretend recording of it, and a pretend speaking check.
+ * The hero postcard: a scene, an expression in the accent's own typeface, the phrase read aloud
+ * in the accent, and a real speaking check (microphone and speech recognition, nothing saved).
  */
 export function PhraseCard({ id, active = true }: { id: AccentId; active?: boolean }) {
   const A = ACCENTS[id];
   const [slow, setSlow] = useState(false);
-  const play = usePlayback(2800, slow ? 0.7 : 1);
-  const rec = useRecorder({ maxMs: 3400 });
+  const play = useSpeech(A.sample.text, id, slow ? 0.7 : 1);
+  const rec = useMic({ accent: id, maxMs: 5000 });
   const k = useKaraoke(A.sample.text, play.progress, play.playing);
-  const [attempt, setAttempt] = useState(0);
-  const scores = fakeScores(A.sample.text, attempt);
-  const avg = scores.reduce((a, s) => a + s.score, 0) / scores.length;
+  const result = useMemo(() => (rec.state === "done" && rec.transcript ? scoreSpeech(A.sample.text, rec.transcript, rec.confidence) : null), [rec.state, rec.transcript, rec.confidence, A.sample.text]);
+  const scores = result?.words ?? [];
+  const avg = result?.score ?? 0;
 
-  const mood: Mood = play.playing ? "talk" : rec.state === "listening" ? "wow" : rec.state === "done" ? (avg > 0.8 ? "grin" : "smile") : "smile";
+  const mood: Mood = play.playing ? "talk" : rec.state === "listening" ? "wow" : result ? (avg > 0.8 ? "grin" : "smile") : "smile";
 
   return (
     <article data-accent={id} className="relative flex h-full flex-col overflow-hidden rounded-[34px] bg-white shadow-float ring-1 ring-night/[0.06]" aria-label={`${A.long} postcard`}>
@@ -80,7 +82,7 @@ export function PhraseCard({ id, active = true }: { id: AccentId; active?: boole
         {/* the phrase */}
         <p className="voice text-[clamp(28px,3.3vw,40px)] leading-[1.08] text-night" style={id === "us" ? { fontSize: "clamp(34px,4vw,50px)", lineHeight: 0.98 } : id === "au" ? { fontSize: "clamp(24px,2.7vw,33px)" } : undefined}>
           {k.words.map((w, i) => {
-            const s = rec.state === "done" ? scores[i] : null;
+            const s = result ? scores[i] : null;
             const tone = s ? scoreTone(s.score) : null;
             return (
               <span key={i}>
@@ -122,7 +124,7 @@ export function PhraseCard({ id, active = true }: { id: AccentId; active?: boole
                 </button>
                 <motion.button
                   type="button"
-                  onClick={rec.start}
+                  onClick={() => rec.start()}
                   whileTap={{ scale: 0.92 }}
                   className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full bg-night pr-4 pl-3.5 text-[15px] font-semibold text-white shadow-[0_4px_0_var(--primary-ledge)]"
                   disabled={!active}
@@ -154,20 +156,30 @@ export function PhraseCard({ id, active = true }: { id: AccentId; active?: boole
                 Checking your pronunciation
               </motion.div>
             )}
-            {rec.state === "done" && (
+            {(rec.state === "error" || (rec.state === "done" && !result)) && (
+              <motion.div key="err" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex items-center gap-3">
+                <p className="min-w-0 flex-1 text-sm leading-snug text-mute" aria-live="polite">
+                  {rec.error ?? "This browser can't check speech. Try Chrome, Edge or Safari, or try the full lesson."}
+                </p>
+                <button type="button" onClick={rec.reset} className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-mist hover:bg-line" aria-label="Back">
+                  <Icon name="replay" size={20} />
+                </button>
+              </motion.div>
+            )}
+            {result && (
               <motion.div key="done" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="flex items-center gap-3">
                 <ProgressRing value={avg} size={54} stroke={6} color={avg > 0.8 ? "#0B8F5C" : "#B86E00"} label={`${Math.round(avg * 100)} percent match`}>
                   <span className="text-sm font-bold tabular">{Math.round(avg * 100)}</span>
                 </ProgressRing>
                 <div className="min-w-0 flex-1 text-sm leading-snug" aria-live="polite">
                   <p className="font-semibold">{avg > 0.8 ? "Sounds natural." : "Nearly there."}</p>
-                  <p className="text-mute">Underlined words need another go. Preview of speaking feedback.</p>
+                  <p className="truncate text-mute">We heard: “{rec.transcript}”</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => {
-                    setAttempt((a) => a + 1);
-                    rec.start();
+                    rec.reset();
+                    setTimeout(rec.start, 30);
                   }}
                   className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-mist hover:bg-line"
                   aria-label="Try again"

@@ -6,6 +6,7 @@ import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
 import { Logo, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Scene } from "@/design/scenes";
+import { authClient, toE164 } from "@/lib/auth-client";
 
 /** Split screen for log in and sign up: form on the left, a living postcard on the right. */
 export function AuthFrame({ children, lines, accent }: { children: ReactNode; lines: Record<AccentId, string>; accent?: AccentId }) {
@@ -26,10 +27,6 @@ export function AuthFrame({ children, lines, accent }: { children: ReactNode; li
       <div className="flex flex-col px-5 py-6 sm:px-10 lg:px-16">
         <Logo />
         <div className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center py-10">{children}</div>
-        <p className="mx-auto flex max-w-[440px] items-start gap-2 rounded-2xl bg-aura-tint p-3 text-[13px] leading-snug text-aura-deep">
-          <Icon name="info" size={16} className="mt-px shrink-0" />
-          Design prototype. No real account is created or checked: any details work, and nothing is sent anywhere.
-        </p>
       </div>
       <div data-accent={id} aria-hidden="true" className="relative hidden overflow-hidden bg-accent-tint transition-colors duration-700 lg:block">
         <AnimatePresence mode="popLayout" initial={false}>
@@ -52,21 +49,108 @@ export function AuthFrame({ children, lines, accent }: { children: ReactNode; li
   );
 }
 
-export function SocialButtons({ onPick, verb }: { onPick: (p: "Google" | "Apple") => void; verb: string }) {
+/** Google and phone sign-in, each shown only when the server has it switched on. */
+export function SocialButtons({ verb, next = "/home", onPhone, google, phone }: { verb: string; next?: string; onPhone?: () => void; google: boolean; phone: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!google && !phone) return null;
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {(["Google", "Apple"] as const).map((p) => (
-        <button
-          key={p}
-          type="button"
-          onClick={() => onPick(p)}
-          className="inline-flex min-h-13 items-center justify-center gap-2.5 rounded-full bg-white text-[15px] font-semibold ring-2 ring-inset ring-night/12 transition hover:ring-night/30 active:scale-[0.98]"
-        >
-          <Icon name={p === "Google" ? "google" : "apple"} size={20} />
-          {verb} with {p}
-        </button>
-      ))}
+    <div>
+      <div className={`grid grid-cols-1 gap-3 ${google && phone ? "sm:grid-cols-2" : ""}`}>
+        {google && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              const r = await authClient.signIn.social({ provider: "google", callbackURL: next, newUserCallbackURL: "/onboarding" }).catch(() => null);
+              if (!r || r.error) {
+                setBusy(false);
+                setError("Google sign-in didn't open. Try again.");
+              }
+            }}
+            className="inline-flex min-h-13 items-center justify-center gap-2.5 rounded-full bg-white text-[15px] font-semibold ring-2 ring-inset ring-night/12 transition hover:ring-night/30 active:scale-[0.98] disabled:opacity-60"
+          >
+            <Icon name="google" size={20} />
+            {verb} with Google
+          </button>
+        )}
+        {phone && onPhone && (
+          <button type="button" onClick={onPhone} className="inline-flex min-h-13 items-center justify-center gap-2.5 rounded-full bg-white text-[15px] font-semibold ring-2 ring-inset ring-night/12 transition hover:ring-night/30 active:scale-[0.98]">
+            <Icon name="chat" size={20} />
+            {verb} with phone
+          </button>
+        )}
+      </div>
+      {error && <p className="mt-2 text-sm font-medium text-bad">{error}</p>}
     </div>
+  );
+}
+
+/** Phone number, then a six-digit code. Indian numbers only. */
+export function PhoneSignIn({ onDone, onBack, dev }: { onDone: () => void; onBack: () => void; dev?: boolean }) {
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const digits = phone.replace(/\D/g, "").slice(-10);
+  const send = async () => {
+    if (!/^[6-9]\d{9}$/.test(digits)) return setError("Enter a 10-digit Indian mobile number.");
+    setBusy(true);
+    setError("");
+    const r = await authClient.phoneNumber.sendOtp({ phoneNumber: toE164(digits) }).catch(() => null);
+    setBusy(false);
+    if (!r || r.error) return setError(r?.error?.message ?? "We couldn't send a code. Try again.");
+    setSent(true);
+  };
+  const verify = async () => {
+    if (!/^\d{6}$/.test(code)) return setError("Enter the 6-digit code.");
+    setBusy(true);
+    setError("");
+    const r = await authClient.phoneNumber.verify({ phoneNumber: toE164(digits), code }).catch(() => null);
+    setBusy(false);
+    if (!r || r.error) return setError(r?.error?.message ?? "That code didn't work. Check it and try again.");
+    onDone();
+  };
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (sent) verify();
+        else send();
+      }}
+      className="flex flex-col gap-4"
+    >
+      {!sent ? (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="phone" className="text-sm font-semibold">
+            Mobile number
+          </label>
+          <div className="flex items-center gap-2 rounded-control bg-white px-4 ring-2 ring-night/12 ring-inset focus-within:ring-night">
+            <span className="font-semibold text-mute">+91</span>
+            <input id="phone" inputMode="tel" autoComplete="tel-national" value={phone} onChange={(e) => setPhone(e.target.value)} className="min-h-13 flex-1 bg-transparent text-base outline-none" />
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="otp" className="text-sm font-semibold">
+            The code we sent to +91 {digits}
+          </label>
+          <input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className="min-h-13 rounded-control bg-white px-4 text-xl font-semibold tracking-[0.3em] ring-2 ring-night/12 outline-none ring-inset focus:ring-night" />
+          {dev && <p className="text-[13px] text-mute">Development: the code is printed in the terminal running the app.</p>}
+        </div>
+      )}
+      {error && <p className="text-sm font-medium text-bad">{error}</p>}
+      <button type="submit" disabled={busy} className="min-h-14 rounded-full bg-night text-[17px] font-semibold text-white disabled:opacity-60">
+        {busy ? "One moment…" : sent ? "Verify and continue" : "Send code"}
+      </button>
+      <button type="button" onClick={sent ? () => (setSent(false), setCode("")) : onBack} className="min-h-11 text-[15px] font-semibold text-mute hover:text-night">
+        {sent ? "Use a different number" : "Back"}
+      </button>
+    </form>
   );
 }
 

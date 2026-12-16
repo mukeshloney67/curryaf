@@ -6,50 +6,25 @@ import { useState } from "react";
 import { ACCENTS } from "@/design/accents";
 import { Mascot } from "@/design/brand";
 import { Icon, type IconName } from "@/design/icons";
-import { Confetti, Sheet, toast } from "@/design/overlay";
-import { Button, ButtonLink, Chip } from "@/design/ui";
-import { setProto, useProto } from "@/prototype/store";
-import { useAppAccent } from "../app/accent";
-import { CompareTable, Plans, PRICE } from "../site/Plans";
+import { Confetti, Sheet } from "@/design/overlay";
+import { Button, ButtonLink, Segmented } from "@/design/ui";
 import { KineticText } from "@/design/kinetic";
+import { useApi } from "@/lib/api";
+import { usePlusCheckout, type PlusProduct } from "@/lib/checkout";
+import { useLearner } from "@/lib/session";
+import type { Payment, PublicInfo } from "@/lib/types";
+import { useAppAccent } from "../app/accent";
+import { CompareTable, Plans } from "../site/Plans";
 
 const PERKS: { icon: IconName; title: string; body: string; href: string }[] = [
-  { icon: "chat", title: "Every conversation", body: "Interviews, flat viewings, first dates and more.", href: "/practice/conversation" },
-  { icon: "refresh", title: "Personal revision", body: "Your mistakes, brought back at the right time.", href: "/revision" },
-  { icon: "slow", title: "Slow-mo audio", body: "Hear any clip at 0.75× with the full transcript.", href: "/practice/listening" },
-  { icon: "wifiOff", title: "Offline lessons", body: "Download a unit before the flight.", href: "/roadmap" },
+  { icon: "chat", title: "Unlimited conversations", body: "Every scenario, as often as you like.", href: "/practice/conversation" },
+  { icon: "refresh", title: "Unlimited revision", body: "Your mistakes, brought back at the right time.", href: "/revision" },
+  { icon: "star", title: "Bonus lessons", body: "Extra lessons near the end of each path.", href: "/roadmap" },
 ];
 
-const REASONS = ["Too expensive", "Not using it enough", "Free is enough for me", "Missing something I need", "Something else"];
-
-function StartTrial({ open, onClose, onStarted }: { open: boolean; onClose: () => void; onStarted: () => void }) {
-  return (
-    <Sheet open={open} onClose={onClose} title="Start your free week of Plus" description="Everything unlocks now. Cancel before the week ends and you pay nothing.">
-      <div className="flex flex-col gap-4">
-        <ul className="flex flex-col gap-2.5 rounded-[24px] bg-white p-5 ring-1 ring-night/[0.06]">
-          {["Today: Plus unlocks", "Day 5: we remind you the trial is ending", `Day 7: ₹${PRICE.yearly.toLocaleString("en-IN")} a year starts (example price)`].map((t, i) => (
-            <li key={t} className="flex items-center gap-3">
-              <span className={`inline-flex size-8 items-center justify-center rounded-full text-sm font-bold ${i === 0 ? "bg-au text-night" : "bg-mist text-mute"}`}>{i + 1}</span>
-              <span className="text-[15px]">{t}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="flex gap-2 rounded-2xl bg-warn-tint p-4 text-[14px] text-warn">
-          <Icon name="info" size={18} className="mt-0.5 shrink-0" />
-          This is a design prototype. No payment details are collected and nothing is charged. In the real product, this step opens a secure checkout.
-        </p>
-        <div className="flex gap-2">
-          <Button variant="soft" block onClick={onClose}>
-            Not now
-          </Button>
-          <Button variant="primary" block icon="crown" onClick={onStarted}>
-            Simulate trial start
-          </Button>
-        </div>
-      </div>
-    </Sheet>
-  );
-}
+const day = (iso: string) => new Date(`${iso}T00:00:00+05:30`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+const daysUntil = (iso: string) => Math.max(0, Math.ceil((new Date(`${iso}T00:00:00+05:30`).getTime() - Date.now()) / 86_400_000));
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
 function Welcome({ open, onClose }: { open: boolean; onClose: () => void }) {
   const accent = useAppAccent();
@@ -66,9 +41,9 @@ function Welcome({ open, onClose }: { open: boolean; onClose: () => void }) {
             </span>
           </motion.div>
           <p className="display text-[44px]">Welcome to Plus</p>
-          <p className="max-w-[34ch] text-night/75">Every scenario, unlimited practice and your personal revision are unlocked. Your trial runs for seven days.</p>
+          <p className="max-w-[34ch] text-night/75">Every scenario, unlimited conversations and unlimited revision are unlocked now.</p>
           <ButtonLink href="/practice/conversation" variant="primary" block icon="chat" className="mt-2" onClick={onClose}>
-            Try a Plus conversation
+            Start a conversation
           </ButtonLink>
         </div>
       </Sheet>
@@ -76,65 +51,106 @@ function Welcome({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-function Cancel({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [reason, setReason] = useState<string | null>(null);
+function Payments() {
+  const { data } = useApi<{ payments: Payment[] }>("/api/me/payments");
+  if (!data || data.payments.length === 0) return null;
   return (
-    <Sheet open={open} onClose={onClose} title="Cancel Plus?" description="You keep Plus until the end of your trial. After that you're back on Free, and your progress stays.">
-      <div className="flex flex-col gap-5">
-        <div>
-          <p className="text-[15px] font-semibold">You&apos;ll lose</p>
-          <ul className="mt-2 flex flex-col gap-1.5 text-[15px] text-night/80">
-            {["All but 3 conversation scenarios", "Personal revision", "Offline lessons", "Unlimited speaking feedback"].map((x) => (
-              <li key={x} className="flex gap-2">
-                <Icon name="x" size={18} className="mt-0.5 shrink-0 text-bad" /> {x}
-              </li>
+    <section aria-labelledby="pay-h" className="mt-10">
+      <h2 id="pay-h" className="mb-4 text-xl font-semibold">
+        Payments
+      </h2>
+      <div className="overflow-x-auto rounded-[28px] bg-white ring-1 ring-night/[0.07]">
+        <table className="w-full min-w-[520px] text-left text-[15px]">
+          <thead>
+            <tr className="border-b border-line text-mute">
+              <th scope="col" className="px-6 py-3 font-semibold">
+                Date
+              </th>
+              <th scope="col" className="px-6 py-3 font-semibold">
+                What
+              </th>
+              <th scope="col" className="px-6 py-3 font-semibold">
+                Paid with
+              </th>
+              <th scope="col" className="px-6 py-3 text-right font-semibold">
+                Amount
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.payments.map((p) => (
+              <tr key={p.id} className="border-b border-line last:border-0">
+                <td className="px-6 py-3 tabular">{p.paidAt ? new Date(p.paidAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–"}</td>
+                <td className="px-6 py-3">{p.label}</td>
+                <td className="px-6 py-3 text-mute capitalize">{p.method ?? "–"}</td>
+                <td className="px-6 py-3 text-right font-semibold tabular">{rupees(p.amount)}</td>
+              </tr>
             ))}
-          </ul>
-        </div>
-        <fieldset>
-          <legend className="text-[15px] font-semibold">Why are you leaving? (optional)</legend>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {REASONS.map((r) => (
-              <Chip key={r} on={reason === r} aria-pressed={reason === r} onClick={() => setReason(reason === r ? null : r)}>
-                {r}
-              </Chip>
-            ))}
-          </div>
-        </fieldset>
-        <div className="flex gap-2">
-          <Button variant="primary" block onClick={onClose}>
-            Keep Plus
-          </Button>
-          <Button
-            variant="danger"
-            block
-            onClick={() => {
-              setProto({ plan: "free" });
-              toast("Plus cancelled. You're back on Free.", { icon: "check" });
-              onClose();
-            }}
-          >
-            Cancel Plus
-          </Button>
-        </div>
+          </tbody>
+        </table>
       </div>
-    </Sheet>
+      <p className="mt-3 text-[14px] text-mute">
+        Questions about a payment?{" "}
+        <Link href="/contact" className="font-semibold underline underline-offset-2">
+          Contact us
+        </Link>
+        .
+      </p>
+    </section>
+  );
+}
+
+function AddTime({ onBuy, busy }: { onBuy: (p: PlusProduct) => void; busy: boolean }) {
+  const { data } = useApi<PublicInfo>("/api/public", { revalidateIfStale: false });
+  const [p, setP] = useState<PlusProduct>("plus_year");
+  if (!data?.payments) return null;
+  const options = (["plus_month", "plus_year"] as const).filter((x) => data.prices[x] !== null);
+  if (!options.length) return null;
+  const pick = options.includes(p) ? p : options[0];
+  return (
+    <div className="flex flex-col gap-3 sm:items-end">
+      {options.length > 1 && (
+        <Segmented
+          label="Add"
+          size="sm"
+          value={pick}
+          onChange={setP}
+          options={options.map((x) => ({ value: x, label: x === "plus_year" ? "1 year" : "1 month" }))}
+        />
+      )}
+      <Button variant="light" icon="plus" disabled={busy} onClick={() => onBuy(pick)}>
+        {busy ? "Opening checkout…" : `Add ${pick === "plus_year" ? "a year" : "a month"} for ₹${data.prices[pick]!.toLocaleString("en-IN")}`}
+      </Button>
+    </div>
   );
 }
 
 export function Subscription() {
-  const s = useProto();
-  const [trial, setTrial] = useState(false);
+  const { plan, learner } = useLearner();
   const [welcome, setWelcome] = useState(false);
-  const [cancel, setCancel] = useState(false);
-  const plus = s.plan === "plus";
+  const wasPlus = plan.tier === "plus";
+  const checkout = usePlusCheckout(() => {
+    if (!wasPlus) window.setTimeout(() => setWelcome(true), 250);
+  });
+  const plus = plan.tier === "plus";
 
   return (
     <div className="shell-wide pt-6 sm:pt-10">
       <KineticText as="h1" trigger="mount" pace="title" text="Subscription" className="display text-[clamp(36px,8.5vw,80px)]" />
       <p className="mt-2 max-w-[56ch] text-[17px] text-night/75">
-        {plus ? "You're on Plus. Here's what it unlocks and how to manage it." : "You're on Free. Plus adds unlimited practice, every scenario and revision built from your mistakes."}
+        {plus ? "You're on Plus. Here's what it unlocks and how long it lasts." : "You're on Free. Plus removes the daily limits on conversations and revision, and unlocks every scenario and the bonus lessons."}
       </p>
+
+      {checkout.error && (
+        <p role="alert" className="mt-6 flex gap-2 rounded-2xl bg-bad-tint p-4 text-[15px] text-bad">
+          <Icon name="info" size={18} className="mt-0.5 shrink-0" /> {checkout.error}
+        </p>
+      )}
+      {checkout.state === "checking" && (
+        <p role="status" className="mt-6 rounded-2xl bg-aura-tint p-4 text-[15px] text-aura-deep">
+          Payment received. Switching on Plus…
+        </p>
+      )}
 
       {plus ? (
         <>
@@ -143,28 +159,28 @@ export function Subscription() {
             <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
               <div>
                 <p className="inline-flex items-center gap-2 rounded-full bg-au px-3 py-1 text-[13px] font-bold text-night">
-                  <Icon name="crown" size={14} /> Plus · free trial
+                  <Icon name="crown" size={14} /> Plus
                 </p>
                 <h2 id="plan-h" className="display-tight mt-3 text-[clamp(30px,3.6vw,44px)]">
-                  7 days left in your trial
+                  {plan.until ? `${daysUntil(plan.until)} days of Plus left` : "Plus is on"}
                 </h2>
-                <p className="mt-1 text-white/70">Then ₹{PRICE.yearly.toLocaleString("en-IN")} a year (example price). We&apos;ll remind you two days before.</p>
+                {plan.until && (
+                  <p className="mt-1 text-white/70">
+                    Plus lasts until {day(plan.until)}. It doesn&apos;t renew by itself; add time whenever you like and it stacks.
+                  </p>
+                )}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="light" onClick={() => toast("Prototype: billing changes not available", { icon: "info" })}>
-                  Switch to monthly
-                </Button>
-                <Button variant="ghost" className="text-white hover:bg-white/10" onClick={() => setCancel(true)}>
-                  Cancel Plus
-                </Button>
-              </div>
+              <AddTime onBuy={checkout.buy} busy={checkout.busy} />
             </div>
           </section>
           <h2 className="mt-10 mb-4 text-xl font-semibold">Your Plus extras</h2>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             {PERKS.map((p) => (
               <li key={p.title}>
-                <Link href={p.href === "/roadmap" ? `${ACCENTS[s.accent].href}/roadmap` : p.href} className="group flex h-full flex-col gap-3 rounded-[28px] bg-white p-5 ring-1 ring-night/[0.06] transition hover:-translate-y-0.5 hover:shadow-lift">
+                <Link
+                  href={p.href === "/roadmap" ? `${ACCENTS[learner.accent].href}/roadmap` : p.href}
+                  className="group flex h-full flex-col gap-3 rounded-[28px] bg-white p-5 ring-1 ring-night/[0.06] transition hover:-translate-y-0.5 hover:shadow-lift"
+                >
                   <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-au text-night">
                     <Icon name={p.icon} size={24} />
                   </span>
@@ -177,23 +193,14 @@ export function Subscription() {
         </>
       ) : (
         <div className="mt-8">
-          <Plans current="free" signedIn onChoosePlus={() => setTrial(true)} />
+          <Plans current="free" signedIn onBuy={checkout.buy} busy={checkout.busy} />
           <h2 className="mt-12 mb-4 text-xl font-semibold">Free and Plus, side by side</h2>
           <CompareTable />
         </div>
       )}
 
-      <StartTrial
-        open={trial}
-        onClose={() => setTrial(false)}
-        onStarted={() => {
-          setTrial(false);
-          setProto({ plan: "plus" });
-          window.setTimeout(() => setWelcome(true), 250);
-        }}
-      />
+      <Payments />
       <Welcome open={welcome} onClose={() => setWelcome(false)} />
-      <Cancel key={String(cancel)} open={cancel} onClose={() => setCancel(false)} />
     </div>
   );
 }

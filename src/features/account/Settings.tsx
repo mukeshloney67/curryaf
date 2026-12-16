@@ -5,9 +5,12 @@ import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
 import { AccentBadge } from "@/design/brand";
 import { Icon, type IconName } from "@/design/icons";
 import { Sheet, toast } from "@/design/overlay";
-import { Button, Segmented, Switch } from "@/design/ui";
-import { setPrefs, setProto, useProto } from "@/prototype/store";
+import { Button, Field, Segmented, Switch } from "@/design/ui";
 import { KineticText } from "@/design/kinetic";
+import { api, errorText, forgetAll, refresh } from "@/lib/api";
+import { authClient } from "@/lib/auth-client";
+import { useLearner, useSaveLearner } from "@/lib/session";
+import type { LearnerInfo } from "@/lib/types";
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   { id: "learning", label: "Learning", icon: "book" },
@@ -43,16 +46,24 @@ function Row({ label, description, children }: { label: string; description?: st
 
 function DeleteAccount({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
   const ok = text.trim().toLowerCase() === "delete";
   return (
     <Sheet open={open} onClose={onClose} title="Delete your account?" description="This removes your progress, streak, saved words and badges for good. It can't be undone.">
       <form
         className="flex flex-col gap-4"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          if (!ok) return;
-          toast("Prototype only: nothing was deleted", { icon: "info" });
-          onClose();
+          if (!ok || busy) return;
+          setBusy(true);
+          try {
+            await api("/api/me", { method: "DELETE" });
+            await forgetAll();
+            window.location.href = "/?deleted=1";
+          } catch (err) {
+            toast(errorText(err));
+            setBusy(false);
+          }
         }}
       >
         <label className="flex flex-col gap-1.5">
@@ -63,8 +74,8 @@ function DeleteAccount({ open, onClose }: { open: boolean; onClose: () => void }
           <Button variant="soft" block onClick={onClose}>
             Keep my account
           </Button>
-          <Button type="submit" variant="danger" block disabled={!ok}>
-            Delete account
+          <Button type="submit" variant="danger" block disabled={!ok || busy}>
+            {busy ? "Deleting…" : "Delete account"}
           </Button>
         </div>
       </form>
@@ -72,11 +83,171 @@ function DeleteAccount({ open, onClose }: { open: boolean; onClose: () => void }
   );
 }
 
+function ChangePassword({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [err, setErr] = useState<{ current?: string; next?: string }>({});
+  const [busy, setBusy] = useState(false);
+  return (
+    <Sheet open={open} onClose={onClose} title="Change password" description="You'll stay signed in here. Other devices are signed out.">
+      <form
+        className="flex flex-col gap-4"
+        noValidate
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const v: typeof err = {};
+          if (!current) v.current = "Enter your current password.";
+          if (next.length < 8) v.next = "Use at least 8 characters.";
+          setErr(v);
+          if (v.current || v.next) return;
+          setBusy(true);
+          const { error } = await authClient.changePassword({ currentPassword: current, newPassword: next, revokeOtherSessions: true });
+          setBusy(false);
+          if (error) {
+            if (/password/i.test(error.message ?? "") && error.status === 400) setErr({ current: "That isn't your current password." });
+            else toast(error.message || "Couldn't change your password. Try again.");
+            return;
+          }
+          toast("Password changed", { icon: "check", tone: "good" });
+          onClose();
+        }}
+      >
+        <Field label="Current password" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} error={err.current} />
+        <Field label="New password" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} error={err.next} hint="At least 8 characters." />
+        <div className="mt-2 flex gap-2">
+          <Button variant="soft" block onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="primary" block disabled={busy}>
+            {busy ? "Saving…" : "Change password"}
+          </Button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+function AccountRows({ onDelete }: { onDelete: () => void }) {
+  const { me, user } = useLearner();
+  const [pw, setPw] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (key: string, fn: () => Promise<unknown>) => {
+    setBusy(key);
+    try {
+      await fn();
+    } catch (e) {
+      toast(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      <Row label="Email" description={user.email ? `${user.email}${user.emailVerified ? "" : " (not verified yet)"}` : "No email on this account. You sign in with your phone."}>
+        {user.email && !user.emailVerified && me.auth.email ? (
+          <Button
+            variant="soft"
+            size="sm"
+            disabled={busy === "verify"}
+            onClick={() =>
+              run("verify", async () => {
+                const { error } = await authClient.sendVerificationEmail({ email: user.email!, callbackURL: "/settings#account" });
+                if (error) throw new Error(error.message);
+                toast("Check your inbox for a link", { icon: "mail" });
+              })
+            }
+          >
+            Send link
+          </Button>
+        ) : null}
+      </Row>
+      {user.phone && <Row label="Phone" description={`+91 ${user.phone}`}>{null}</Row>}
+      <Row
+        label="Password"
+        description={user.password ? "Use it with your email to sign in." : user.email ? "No password yet. Set one to sign in with your email." : "Add an email to use a password."}
+      >
+        {user.password ? (
+          <Button variant="soft" size="sm" onClick={() => setPw(true)}>
+            Change
+          </Button>
+        ) : user.email && me.auth.email ? (
+          <Button
+            variant="soft"
+            size="sm"
+            disabled={busy === "set"}
+            onClick={() =>
+              run("set", async () => {
+                const { error } = await authClient.requestPasswordReset({ email: user.email!, redirectTo: "/reset-password" });
+                if (error) throw new Error(error.message);
+                toast("We've emailed you a link to set a password", { icon: "mail" });
+              })
+            }
+          >
+            Set a password
+          </Button>
+        ) : null}
+      </Row>
+      {(me.auth.google || user.google) && (
+        <Row label="Google" description={user.google ? "Connected. You can sign in with Google." : "Sign in with your Google account too."}>
+          {user.google ? (
+            <Button
+              variant="soft"
+              size="sm"
+              disabled={busy === "google"}
+              onClick={() =>
+                run("google", async () => {
+                  await api("/api/me/google", { method: "DELETE" });
+                  refresh("/api/me");
+                  toast("Google disconnected", { icon: "check" });
+                })
+              }
+            >
+              Disconnect
+            </Button>
+          ) : (
+            <Button
+              variant="soft"
+              size="sm"
+              icon="google"
+              disabled={busy === "google"}
+              onClick={() =>
+                run("google", async () => {
+                  const { error } = await authClient.linkSocial({ provider: "google", callbackURL: "/settings#account" });
+                  if (error) throw new Error(error.message);
+                })
+              }
+            >
+              Connect
+            </Button>
+          )}
+        </Row>
+      )}
+      <Row label="Download your data" description="Your profile, progress, saved words and payments, as a JSON file.">
+        <a href="/api/me/export" download="curryaf-data.json" className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-night/[0.06] px-4 text-[13px] font-semibold hover:bg-night/[0.1]">
+          <Icon name="arrowUpRight" size={16} /> Download
+        </a>
+      </Row>
+      <Row label="Delete account" description="Removes your account, progress and recordings for good. Payment records are kept as the law requires.">
+        <Button variant="danger" size="sm" icon="trash" onClick={onDelete}>
+          Delete account
+        </Button>
+      </Row>
+      <ChangePassword key={String(pw)} open={pw} onClose={() => setPw(false)} />
+    </>
+  );
+}
+
 export function Settings() {
-  const s = useProto();
-  const p = s.prefs;
+  const { learner } = useLearner();
+  const save = useSaveLearner();
+  const p = learner.prefs;
   const [del, setDel] = useState(false);
   const saved = (what: string) => toast(`${what} saved`, { icon: "check", tone: "good" });
+  const change = (patch: Parameters<typeof save>[0], what?: string) =>
+    save(patch)
+      .then(() => what && saved(what))
+      .catch((e) => toast(errorText(e)));
+  const setPrefs = (prefs: Partial<LearnerInfo["prefs"]>) => change({ prefs });
 
   return (
     <div className="shell-wide pt-6 sm:pt-10">
@@ -101,11 +272,8 @@ export function Settings() {
             <Row label="Main accent" description="What home and practice open with. You can switch any time.">
               <Segmented
                 label="Main accent"
-                value={s.accent}
-                onChange={(a: AccentId) => {
-                  setProto({ accent: a });
-                  saved("Accent");
-                }}
+                value={learner.accent}
+                onChange={(a: AccentId) => change({ accent: a }, "Accent")}
                 indicatorClass="bg-accent"
                 activeText="text-on-accent"
                 options={ACCENT_ORDER.map((id) => ({ value: id, label: ACCENTS[id].name }))}
@@ -122,11 +290,8 @@ export function Settings() {
             <Row label="Daily goal" description="Minutes a day. Your streak counts any day you hit it.">
               <Segmented
                 label="Daily goal"
-                value={String(s.minutes)}
-                onChange={(m) => {
-                  setProto({ minutes: Number(m) as 5 | 10 | 15 | 30 });
-                  saved("Daily goal");
-                }}
+                value={String(learner.dailyMinutes)}
+                onChange={(m) => change({ dailyMinutes: Number(m) as 5 | 10 | 15 | 30 }, "Daily goal")}
                 options={["5", "10", "15", "30"].map((m) => ({ value: m, label: `${m} min` }))}
               />
             </Row>
@@ -139,16 +304,22 @@ export function Settings() {
               />
             </Row>
             <Switch checked={p.transcripts} onChange={(v) => setPrefs({ transcripts: v })} label="Show transcripts" description="Text appears under listening clips. Turn off for a harder workout." />
+            <Switch
+              checked={learner.exploreAll}
+              onChange={(v) => change({ exploreAll: v })}
+              label="Explore all three accents"
+              description="Show every accent's path at the same level, not just your main one."
+            />
           </Section>
 
-          <Section id="reminders" title="Reminders" sub="Notifications are simulated in the prototype; nothing is sent.">
-            <Switch checked={p.reminders} onChange={(v) => setPrefs({ reminders: v })} label="Daily reminder" description="One nudge if you haven't practised yet." />
+          <Section id="reminders" title="Reminders" sub="Reminders arrive in your notifications, and by email when you've added one.">
+            <Switch checked={p.reminders} onChange={(v) => setPrefs({ reminders: v })} label="Daily reminder" description="One nudge if you haven't practised yet that day." />
             {p.reminders && (
               <Row label="Remind me at">
                 <input
                   type="time"
                   value={p.reminderTime}
-                  onChange={(e) => setPrefs({ reminderTime: e.target.value })}
+                  onChange={(e) => e.target.value && setPrefs({ reminderTime: e.target.value })}
                   className="min-h-12 rounded-full bg-paper px-4 text-base font-semibold ring-2 ring-night/10 outline-none ring-inset focus:ring-night"
                   aria-label="Reminder time"
                 />
@@ -158,10 +329,10 @@ export function Settings() {
           </Section>
 
           <Section id="privacy" title="Privacy">
-            <Switch checked={p.leaderboard} onChange={(v) => setPrefs({ leaderboard: v })} label="Show me in leagues" description="Other learners see your first name and weekly aura. Turn off to practise privately." />
-            <Row label="Your recordings" description="In the full product, recordings are used only to score you and are deleted after 30 days.">
+            <Switch checked={p.leaderboard} onChange={(v) => setPrefs({ leaderboard: v })} label="Show me in leagues" description="Other learners see your first name and weekly Aura. Turn off to practise privately." />
+            <Row label="Your voice" description="Your browser turns what you say into text so we can score it (some browsers use their maker's servers for this). We keep the text and the score, never the audio.">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-mist px-3 py-1.5 text-[13px] font-semibold text-mute">
-                <Icon name="mic" size={14} /> Not recorded in prototype
+                <Icon name="mic" size={14} /> No audio stored
               </span>
             </Row>
           </Section>
@@ -171,27 +342,8 @@ export function Settings() {
             <Switch checked={p.sounds} onChange={(v) => setPrefs({ sounds: v })} label="Sound effects" description="Little chimes for right answers and finished lessons." />
           </Section>
 
-          <Section id="account" title="Account" sub="Example details for the prototype.">
-            <Row label="Email" description="maya@example.com">
-              <Button variant="soft" size="sm" onClick={() => toast("Prototype: email change not available", { icon: "info" })}>
-                Change
-              </Button>
-            </Row>
-            <Row label="Password" description="Last changed 3 months ago">
-              <Button variant="soft" size="sm" onClick={() => toast("Prototype: password change not available", { icon: "info" })}>
-                Change
-              </Button>
-            </Row>
-            <Row label="Download your data" description="A copy of your progress and saved words.">
-              <Button variant="soft" size="sm" icon="arrowUpRight" onClick={() => toast("Prototype: no file is created", { icon: "info" })}>
-                Request copy
-              </Button>
-            </Row>
-            <Row label="Delete account" description="Removes everything for good.">
-              <Button variant="danger" size="sm" icon="trash" onClick={() => setDel(true)}>
-                Delete account
-              </Button>
-            </Row>
+          <Section id="account" title="Account">
+            <AccountRows onDelete={() => setDel(true)} />
           </Section>
         </div>
       </div>

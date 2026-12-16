@@ -2,21 +2,31 @@
 
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ACCENTS } from "@/design/accents";
-import { PlayButton, usePlayback, Waveform } from "@/design/audio";
+import { PlayButton, Waveform } from "@/design/audio";
 import { AccentBadge } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Button, Segmented, Switch, Tag } from "@/design/ui";
-import { CLIPS, type Clip } from "@/mock/content";
-import { setPrefs, useProto } from "@/prototype/store";
+import type { Clip } from "@/content/library";
+import { errorText } from "@/lib/api";
+import { toast } from "@/design/overlay";
+import { useContent, useLearner, useSaveLearner } from "@/lib/session";
+import { useSpeech } from "@/lib/speech";
 import { useAppAccent } from "../app/accent";
-import { PracticeHeader } from "./common";
+import { PracticeHeader, savePractice, useStopwatch } from "./common";
 
 function Questions({ clip }: { clip: Clip }) {
   const [picks, setPicks] = useState<(number | null)[]>(clip.questions.map(() => null));
   const done = picks.every((p) => p !== null);
   const right = picks.filter((p, i) => p === clip.questions[i].answer).length;
+  const clock = useStopwatch();
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!done || sent.current || !clip.questions.length) return;
+    sent.current = true;
+    savePractice({ skill: "listening", accent: clip.accent, seconds: clock.seconds(), results: picks.map((p, i) => ({ item: clip.id, correct: p === clip.questions[i].answer })) });
+  }, [done, picks, clip, clock]);
   return (
     <div className="flex flex-col gap-4">
       {clip.questions.map((q, qi) => {
@@ -59,7 +69,16 @@ function Questions({ clip }: { clip: Clip }) {
           <p className="text-lg font-semibold">
             {right} of {clip.questions.length} right. {right === clip.questions.length ? "Sharp ears." : "Have another listen with the transcript on."}
           </p>
-          <Button variant="light" className="ring-0" icon="replay" onClick={() => setPicks(clip.questions.map(() => null))}>
+          <Button
+            variant="light"
+            className="ring-0"
+            icon="replay"
+            onClick={() => {
+              sent.current = false;
+              clock.restart();
+              setPicks(clip.questions.map(() => null));
+            }}
+          >
             Retry
           </Button>
         </motion.div>
@@ -71,16 +90,21 @@ function Questions({ clip }: { clip: Clip }) {
 export function Listening() {
   const accent = useAppAccent();
   const params = useSearchParams();
-  const s = useProto();
+  const CLIPS = useContent().clips;
+  const { learner } = useLearner();
+  const save = useSaveLearner();
+  const setPrefs = (prefs: Partial<typeof learner.prefs>) => save({ prefs }).catch((e) => toast(errorText(e)));
+  const asked = params.get("item") ?? params.get("clip");
   const list = [...CLIPS].sort((a, b) => (a.accent === accent ? -1 : b.accent === accent ? 1 : 0));
-  const [id, setId] = useState(params.get("clip") ?? list[0].id);
+  const [id, setId] = useState<string | undefined>(asked ?? list[0]?.id);
   useEffect(() => {
-    if (!params.get("clip")) setId(CLIPS.find((c) => c.accent === accent)!.id);
-  }, [accent, params]);
+    if (!asked) setId(CLIPS.find((c) => c.accent === accent)?.id);
+  }, [accent, asked, CLIPS]);
   const clip = CLIPS.find((c) => c.id === id) ?? list[0];
-  const [speed, setSpeed] = useState(String(s.prefs.speed) as "0.75" | "1" | "1.25");
-  const p = usePlayback(clip.ms, Number(speed));
-  const transcript = s.prefs.transcripts;
+  const [speed, setSpeed] = useState((["0.75", "1", "1.25"].includes(String(learner.prefs.speed)) ? String(learner.prefs.speed) : "1") as "0.75" | "1" | "1.25");
+  const p = useSpeech(clip ? clip.lines.map((l) => l.text) : [""], clip?.accent ?? accent, Number(speed));
+  const transcript = learner.prefs.transcripts;
+  if (!clip) return <p className="shell py-20 text-center text-mute">Listening clips are on their way.</p>;
   // Which line is playing, by share of characters.
   const lens = clip.lines.map((l) => l.text.length);
   const total = lens.reduce((a, b) => a + b, 0);
@@ -97,8 +121,8 @@ export function Listening() {
               <button
                 type="button"
                 onClick={() => {
+                  p.stop();
                   setId(c.id);
-                  p.reset();
                 }}
                 aria-current={c.id === clip.id ? "true" : undefined}
                 className={`flex w-full items-center gap-3 rounded-[20px] p-3 text-left transition ${c.id === clip.id ? "bg-white shadow-lift ring-2 ring-accent" : "bg-white/60 hover:bg-white"}`}
@@ -107,7 +131,7 @@ export function Listening() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{c.title}</span>
                   <span className="block truncate text-[13px] text-mute">
-                    {c.setting} · {Math.round(c.ms / 1000)}s
+                    {c.setting} · {c.lines.length} lines
                   </span>
                 </span>
               </button>

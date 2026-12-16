@@ -3,18 +3,19 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
-import { AccentBadge, Logo, LogoMark, Mascot } from "@/design/brand";
+import { AccentBadge, Logo, LogoMark } from "@/design/brand";
 import { Icon, type IconName } from "@/design/icons";
 import { Sheet } from "@/design/overlay";
 import { Popover } from "@/design/popover";
-import { Button, ButtonLink, ProgressBar, ProgressRing, Skeleton } from "@/design/ui";
-import { LEARNER, NOTIFICATIONS, TRACKS } from "@/mock/learning";
-import { setProto, signInDemo, signOutDemo, useHydrated, useProto } from "@/prototype/store";
+import { ButtonLink, ProgressBar, ProgressRing, Skeleton } from "@/design/ui";
+import { give, RollText } from "@/design/kinetic";
+import { api, refresh, useApi } from "@/lib/api";
+import { AppData, signOut, useContentData, useLearner, useMe } from "@/lib/session";
+import type { NotificationItem } from "@/lib/types";
 import { AuraLevel, WeekDots } from "../progress/widgets";
 import { useAppAccent } from "./accent";
-import { give, RollText } from "@/design/kinetic";
 
 const PAGES: { href: string; label: string; icon: IconName; match: (p: string) => boolean }[] = [
   { href: "/home", label: "Home", icon: "home", match: (p) => p === "/home" },
@@ -22,28 +23,29 @@ const PAGES: { href: string; label: string; icon: IconName; match: (p: string) =
   { href: "/progress", label: "Progress", icon: "progress", match: (p) => ["/progress", "/achievements", "/leaderboard"].some((x) => p.startsWith(x)) },
 ];
 
-export function trackPct(id: AccentId, fresh: boolean) {
-  return fresh ? 0 : TRACKS[id].done / TRACKS[id].total;
+/** How far along each accent's path the learner is, 0–1. */
+export function useTrackPct() {
+  const { glance } = useLearner();
+  return (id: AccentId) => glance.tracks[id] ?? 0;
 }
 
 /* ── Accent switcher (desktop) ─────────────────────────────────────────── */
 
 function AccentBar({ current }: { current: AccentId }) {
-  const s = useProto();
   const router = useRouter();
+  const pctOf = useTrackPct();
   return (
     <nav aria-label="Accents" className="flex items-center rounded-full bg-white p-1 ring-1 ring-inset ring-night/10">
       {ACCENT_ORDER.map((id) => {
         const on = id === current;
         const A = ACCENTS[id];
-        const pct = trackPct(id, s.fresh);
+        const pct = pctOf(id);
         return (
           <Link
             key={id}
             href={A.href}
             data-accent={id}
             aria-current={on ? "page" : undefined}
-            onClick={() => setProto({ accent: id })}
             onMouseEnter={() => router.prefetch(A.href)}
             className={`group relative flex min-h-11 items-center gap-2 rounded-full py-1 pr-4 pl-1 transition-colors ${on ? "text-on-accent" : "text-night/75 hover:text-night"}`}
           >
@@ -64,8 +66,8 @@ function AccentBar({ current }: { current: AccentId }) {
 /* ── Header chips ──────────────────────────────────────────────────────── */
 
 function StreakButton({ compact = false }: { compact?: boolean }) {
-  const s = useProto();
-  const n = s.fresh ? 0 : LEARNER.streak;
+  const { glance, learner } = useLearner();
+  const n = glance.streak;
   return (
     <Popover
       label="Your streak"
@@ -80,9 +82,11 @@ function StreakButton({ compact = false }: { compact?: boolean }) {
     >
       <div className="p-3">
         <p className="text-lg font-semibold">{n ? `${n}-day streak` : "Start a streak today"}</p>
-        <p className="mt-1 text-sm text-mute">{n ? `Best: ${LEARNER.bestStreak} days. ${LEARNER.freezes} streak freezes ready.` : "Finish one lesson to light the flame."}</p>
+        <p className="mt-1 text-sm text-mute">
+          {n ? (glance.doneToday ? `Today's done. Best so far: ${glance.best} days.` : "Practise today to keep it going.") : "Finish one lesson or practice to light the flame."}
+        </p>
         <div className="mt-4">
-          <WeekDots week={s.fresh ? [0, 0, 0, 0, 0, 0, 0] : LEARNER.week} goal={s.minutes} />
+          <WeekDots week={glance.week} today={glance.weekday} goal={learner.dailyMinutes} />
         </div>
       </div>
     </Popover>
@@ -90,9 +94,9 @@ function StreakButton({ compact = false }: { compact?: boolean }) {
 }
 
 function DailyButton() {
-  const s = useProto();
-  const done = s.fresh ? 0 : LEARNER.todayMinutes;
-  const goal = s.minutes;
+  const { glance, learner } = useLearner();
+  const done = glance.todayMinutes;
+  const goal = learner.dailyMinutes;
   return (
     <Link href="/challenges" className="inline-flex min-h-11 items-center gap-2.5 rounded-full bg-night py-1 pr-4 pl-1 text-[15px] font-semibold whitespace-nowrap text-white shadow-[0_3px_0_0_var(--primary-ledge)] transition active:translate-y-0.5 active:shadow-[0_1px_0_0_var(--primary-ledge)]">
       <ProgressRing value={Math.min(1, done / goal)} size={36} stroke={3.5} color="#FFBE0B" track="rgb(255 255 255 / .2)" label={`${done} of ${goal} minutes today`}>
@@ -104,18 +108,44 @@ function DailyButton() {
   );
 }
 
+/** "20m", "3h", "Tue", "12 Oct": how long ago, briefly. */
+export function ago(iso: string) {
+  const ms = Date.now() - Date.parse(iso);
+  if (ms < 60_000) return "now";
+  if (ms < 3600_000) return `${Math.floor(ms / 60_000)}m`;
+  if (ms < 86400_000) return `${Math.floor(ms / 3600_000)}h`;
+  if (ms < 6 * 86400_000) return new Date(iso).toLocaleDateString("en-GB", { weekday: "short" });
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
 function Bell() {
-  const s = useProto();
-  const unread = !s.readNotifications && !s.fresh;
-  const list = s.fresh ? [] : NOTIFICATIONS;
+  const { me } = useLearner();
+  const [open, setOpen] = useState(false);
+  const { data } = useApi<{ notifications: NotificationItem[] }>(open ? "/api/notifications" : null);
+  const unread = me.unread;
+  const list = (data?.notifications ?? []).slice(0, 5);
+  const markRead = async () => {
+    await api("/api/notifications", { method: "POST" }).catch(() => undefined);
+    refresh("/api/me");
+    refresh("/api/notifications");
+  };
   return (
     <Popover
       label="Notifications"
       width={380}
       trigger={({ toggle, props }) => (
-        <button type="button" onClick={toggle} {...props} aria-label={unread ? "Notifications, 4 new" : "Notifications"} className="relative inline-flex size-11 items-center justify-center rounded-full hover:bg-night/[0.06]">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            toggle();
+          }}
+          {...props}
+          aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
+          className="relative inline-flex size-11 items-center justify-center rounded-full hover:bg-night/[0.06]"
+        >
           <Icon name="bell" size={22} />
-          {unread && <span className="absolute top-2 right-2.5 size-2.5 rounded-full bg-bad ring-2 ring-paper" />}
+          {unread > 0 && <span className="absolute top-2 right-2.5 size-2.5 rounded-full bg-bad ring-2 ring-paper" />}
         </button>
       )}
     >
@@ -123,13 +153,22 @@ function Bell() {
         <div>
           <div className="flex items-center justify-between px-3 pt-2 pb-1">
             <p className="font-semibold">Notifications</p>
-            {unread && (
-              <button type="button" className="min-h-9 rounded-full px-3 text-sm font-semibold text-aura-deep hover:bg-aura-tint" onClick={() => setProto({ readNotifications: true })}>
+            {unread > 0 && (
+              <button type="button" className="min-h-9 rounded-full px-3 text-sm font-semibold text-aura-deep hover:bg-aura-tint" onClick={markRead}>
                 Mark all read
               </button>
             )}
           </div>
-          {list.length ? <NotificationList list={list} unread={unread} /> : <p className="px-3 py-6 text-center text-sm text-mute">Nothing yet. Reminders and wins will show up here.</p>}
+          {!data ? (
+            <div className="flex flex-col gap-2 p-3">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : list.length ? (
+            <NotificationList list={list} onPick={close} />
+          ) : (
+            <p className="px-3 py-6 text-center text-sm text-mute">Nothing yet. Reminders and wins will show up here.</p>
+          )}
           <Link href="/notifications" onClick={close} className="mt-1 flex min-h-11 items-center justify-center rounded-2xl text-sm font-semibold hover:bg-night/[0.05]">
             See all
           </Link>
@@ -139,36 +178,49 @@ function Bell() {
   );
 }
 
-const NTONE: Record<string, string> = { flame: "bg-flame-tint text-flame", aura: "bg-aura-tint text-aura", au: "bg-au-tint text-au-deep", uk: "bg-uk-tint text-uk", us: "bg-us-tint text-us" };
+const NTONE: Record<string, string> = { flame: "bg-flame-tint text-flame", aura: "bg-aura-tint text-aura", au: "bg-au-tint text-au-deep", uk: "bg-uk-tint text-uk", us: "bg-us-tint text-us", good: "bg-good-tint text-good" };
 
-export function NotificationList({ list, unread }: { list: typeof NOTIFICATIONS; unread: boolean }) {
+export function NotificationList({ list, onPick }: { list: NotificationItem[]; onPick?: () => void }) {
   return (
     <ul className="flex flex-col">
-      {list.map((n, i) => (
-        <li key={n.id} className="flex gap-3 rounded-2xl p-3 hover:bg-night/[0.03]">
-          <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${NTONE[n.tone]}`}>
-            <Icon name={n.icon} size={20} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-semibold leading-snug">{n.title}</p>
-            <p className="text-sm text-mute">{n.body}</p>
-          </div>
-          <div className="flex flex-col items-end gap-1.5">
-            <span className="text-xs text-faint">{n.when}</span>
-            {unread && i < 2 && <span className="size-2 rounded-full bg-aura" aria-label="Unread" />}
-          </div>
-        </li>
-      ))}
+      {list.map((n) => {
+        const body = (
+          <>
+            <span className={`inline-flex size-10 shrink-0 items-center justify-center rounded-full ${NTONE[n.tone] ?? NTONE.aura}`}>
+              <Icon name={n.icon as IconName} size={20} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] leading-snug font-semibold">{n.title}</span>
+              {n.body && <span className="block text-sm text-mute">{n.body}</span>}
+            </span>
+            <span className="flex flex-col items-end gap-1.5">
+              <span className="text-xs text-faint">{ago(n.at)}</span>
+              {!n.read && <span className="size-2 rounded-full bg-aura" aria-label="Unread" />}
+            </span>
+          </>
+        );
+        return (
+          <li key={n.id}>
+            {n.href ? (
+              <Link href={n.href} onClick={onPick} className="flex gap-3 rounded-2xl p-3 hover:bg-night/[0.03]">
+                {body}
+              </Link>
+            ) : (
+              <div className="flex gap-3 rounded-2xl p-3">{body}</div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
 export function Avatar({ size = 40 }: { size?: number }) {
-  const s = useProto();
+  const { learner, user, isPlus } = useLearner();
   return (
-    <span className="relative inline-flex shrink-0 items-center justify-center rounded-full bg-aura font-bold text-white" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">
-      {s.name[0]?.toUpperCase()}
-      {s.plan === "plus" && (
+    <span className="relative inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white" style={{ width: size, height: size, fontSize: size * 0.42, background: learner.avatar }} aria-hidden="true">
+      {(user.name || learner.handle)[0]?.toUpperCase()}
+      {isPlus && (
         <span className="absolute -right-1 -bottom-1 inline-flex size-[18px] items-center justify-center rounded-full bg-au text-night ring-2 ring-paper">
           <Icon name="crown" size={11} />
         </span>
@@ -186,8 +238,7 @@ const MENU: { href: string; label: string; icon: IconName }[] = [
 ];
 
 function AccountMenu() {
-  const s = useProto();
-  const router = useRouter();
+  const { user, learner, isPlus, me } = useLearner();
   return (
     <Popover
       label="Account"
@@ -204,8 +255,8 @@ function AccountMenu() {
           <div className="flex items-center gap-3 p-3">
             <Avatar size={44} />
             <div className="min-w-0">
-              <p className="truncate font-semibold">{s.name}</p>
-              <p className="text-sm text-mute">{s.plan === "plus" ? "CurryAF Plus" : "Free plan"}</p>
+              <p className="truncate font-semibold">{user.name || `@${learner.handle}`}</p>
+              <p className="text-sm text-mute">{isPlus ? "CurryAF Plus" : "Free plan"}</p>
             </div>
           </div>
           <div className="my-1 h-px bg-line" />
@@ -214,14 +265,18 @@ function AccountMenu() {
               <Icon name={m.icon} size={19} className="text-mute" /> {m.label}
             </Link>
           ))}
+          {me.isAdmin && (
+            <Link href="/admin" role="menuitem" onClick={close} className="flex min-h-11 items-center gap-3 rounded-2xl px-3 text-[15px] font-medium hover:bg-night/[0.05] focus-visible:bg-night/[0.05]">
+              <Icon name="layers" size={19} className="text-mute" /> Admin
+            </Link>
+          )}
           <div className="my-1 h-px bg-line" />
           <button
             type="button"
             role="menuitem"
             onClick={() => {
               close();
-              signOutDemo();
-              router.push("/");
+              signOut();
             }}
             className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-3 text-[15px] font-medium hover:bg-night/[0.05]"
           >
@@ -237,21 +292,20 @@ function AccountMenu() {
 
 export function AccentSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const current = useAppAccent();
-  const s = useProto();
   const router = useRouter();
+  const pctOf = useTrackPct();
   return (
     <Sheet open={open} onClose={onClose} title="Switch accent" description="Each accent keeps its own path. Your streak and Aura carry across.">
       <ul className="flex flex-col gap-3">
         {ACCENT_ORDER.map((id) => {
           const A = ACCENTS[id];
           const on = id === current;
-          const pct = trackPct(id, s.fresh);
+          const pct = pctOf(id);
           return (
             <li key={id} data-accent={id}>
               <button
                 type="button"
                 onClick={() => {
-                  setProto({ accent: id });
                   onClose();
                   router.push(A.href);
                 }}
@@ -278,11 +332,11 @@ export function AccentSheet({ open, onClose }: { open: boolean; onClose: () => v
 
 /* ── Gates ─────────────────────────────────────────────────────────────── */
 
-function ShellSkeleton() {
+export function ShellSkeleton() {
   return (
     <div className="min-h-dvh" aria-busy="true" aria-label="Loading">
       <div className="flex h-[72px] items-center gap-4 border-b border-line px-6">
-        <LogoMark size={32} />
+        <LogoMark size={32} typing />
         <Skeleton className="h-10 w-[360px] max-lg:hidden" />
         <Skeleton className="ml-auto size-10 rounded-full" />
       </div>
@@ -299,67 +353,57 @@ function ShellSkeleton() {
   );
 }
 
-function SignedOutGate() {
-  const router = useRouter();
-  const path = usePathname();
+/** Couldn't reach the server: say so, and offer a retry. */
+function GateError({ retry }: { retry: () => void }) {
   return (
-    <main id="main" className="flex min-h-dvh flex-col">
-      <header className="shell-wide flex h-[72px] items-center">
-        <Logo />
-      </header>
-      <div className="shell flex flex-1 flex-col items-center justify-center gap-5 pb-20 text-center">
-        <Mascot mood="calm" size={150} bob />
-        <h1 className="display-tight text-[clamp(32px,4.4vw,52px)]">You&apos;re signed out</h1>
-        <p className="max-w-[46ch] text-[17px] leading-relaxed text-night/75">This part of the prototype shows the signed-in app. Pick a demo learner to look around. No real account is used.</p>
-        <div className="mt-2 flex flex-col gap-3 sm:flex-row">
-          <Button
-            size="lg"
-            onClick={() => {
-              signInDemo({ fresh: false });
-              router.refresh();
-            }}
-          >
-            Continue as Maya (returning)
-          </Button>
-          <Button
-            size="lg"
-            variant="light"
-            onClick={() => {
-              signInDemo({ fresh: true });
-              router.push(path === "/home" ? "/onboarding" : path);
-            }}
-          >
-            New learner
-          </Button>
-        </div>
-        <Link href="/login" className="mt-1 text-[15px] font-semibold underline decoration-2 underline-offset-4">
-          Go to the log in screen
-        </Link>
-      </div>
+    <main id="main" className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+      <LogoMark size={48} />
+      <h1 className="display-tight text-[clamp(28px,4vw,40px)]">We couldn&apos;t load CurryAF</h1>
+      <p className="max-w-[40ch] text-night/75">Check your connection and try again. Your progress is saved.</p>
+      <button type="button" onClick={retry} className="min-h-12 rounded-full bg-night px-6 font-semibold text-white">
+        Try again
+      </button>
     </main>
   );
 }
 
-/** Shows a skeleton until the saved session loads, then the signed-out screen or the page. */
-export function AuthGate({ children }: { children: ReactNode }) {
-  const hydrated = useHydrated();
-  const s = useProto();
-  if (!hydrated) return <ShellSkeleton />;
-  if (!s.signedIn) return <SignedOutGate />;
-  return <>{children}</>;
+/**
+ * Everything inside the app needs a signed-in learner and the content library. This loads both,
+ * shows a skeleton meanwhile, and sends people who aren't signed in (or haven't finished
+ * onboarding) to the right place.
+ */
+export function AppGate({ children, onboarding = false }: { children: ReactNode; onboarding?: boolean }) {
+  const { me, signedIn, learner, error, mutate } = useMe();
+  const content = useContentData();
+  const router = useRouter();
+  const path = usePathname();
+  useEffect(() => {
+    if (!me) return;
+    if (!me.signedIn) router.replace(`/login?next=${encodeURIComponent(path)}`);
+    else if (!learner && !onboarding) router.replace("/onboarding");
+  }, [me, learner, onboarding, path, router]);
+  if (error && !me) return <GateError retry={() => mutate()} />;
+  if (!me || !signedIn) return <ShellSkeleton />;
+  if (onboarding && !learner) return <>{children}</>;
+  if (!learner || !content) return <ShellSkeleton />;
+  return <AppData value={{ me: signedIn, learner, content }}>{children}</AppData>;
 }
 
 /* ── Shell ─────────────────────────────────────────────────────────────── */
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const hydrated = useHydrated();
-  const s = useProto();
+  return (
+    <AppGate>
+      <Shell>{children}</Shell>
+    </AppGate>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const accent = useAppAccent();
+  const { glance } = useLearner();
   const [sheet, setSheet] = useState(false);
-
-  if (!hydrated) return <ShellSkeleton />;
-  if (!s.signedIn) return <SignedOutGate />;
 
   const tabs: { href?: string; label: string; icon: IconName; on: boolean; onClick?: () => void }[] = [
     { href: "/home", label: "Home", icon: "home", on: path === "/home" },
@@ -410,12 +454,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 trigger={({ toggle, props }) => (
                   <button type="button" onClick={toggle} {...props} className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 font-bold text-aura-deep tabular hover:bg-aura-tint">
                     <Icon name="aura" size={20} className="text-aura" />
-                    {s.fresh ? 0 : LEARNER.aura.toLocaleString("en-GB")}
+                    {glance.level.aura.toLocaleString("en-GB")}
                   </button>
                 )}
               >
                 <div className="p-3">
-                  <AuraLevel compact />
+                  <AuraLevel compact aura={glance.level.aura} />
                   <p className="mt-3 text-sm text-mute">Earn Aura for every lesson, streak day and perfect score.</p>
                 </div>
               </Popover>

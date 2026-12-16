@@ -7,7 +7,7 @@ import { ClipPlayer } from "@/design/audio";
 import { Mascot } from "@/design/brand";
 import { ParallaxBox, Scene } from "@/design/scenes";
 import { ButtonLink } from "@/design/ui";
-import { EXPRESSIONS } from "@/mock/content";
+import { EXPRESSIONS } from "@/content/library";
 
 const NAME_SIZE: Record<AccentId, string> = { au: "text-[clamp(40px,4.2vw,58px)]", uk: "text-[clamp(48px,5vw,70px)]", us: "text-[clamp(56px,6vw,84px)]" };
 

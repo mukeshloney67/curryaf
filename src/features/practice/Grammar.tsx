@@ -1,22 +1,31 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ACCENT_ORDER, ACCENTS } from "@/design/accents";
 import { AccentBadge, Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Button, ProgressBar } from "@/design/ui";
-import { GRAMMAR } from "@/mock/content";
+import { useContent } from "@/lib/session";
 import { useAppAccent } from "../app/accent";
-import { PracticeHeader } from "./common";
+import { PracticeHeader, savePractice, useStopwatch } from "./common";
 
 export function Grammar() {
   const accent = useAppAccent();
+  const GRAMMAR = useContent().grammar;
   const [i, setI] = useState(0);
   const [pick, setPick] = useState<number | null>(null);
   const [score, setScore] = useState(0);
+  const results = useRef<{ item: string; correct: boolean }[]>([]);
+  const clock = useStopwatch();
   const done = i >= GRAMMAR.length;
   const g = GRAMMAR[Math.min(i, GRAMMAR.length - 1)];
+  useEffect(() => {
+    if (!done || !results.current.length) return;
+    savePractice({ skill: "grammar", accent, seconds: clock.seconds(), results: results.current });
+    results.current = [];
+  }, [done, accent, clock]);
+  if (!g) return <p className="shell py-20 text-center text-mute">Grammar patterns are on their way.</p>;
   const next = () => {
     setPick(null);
     setI((n) => n + 1);
@@ -45,6 +54,7 @@ export function Grammar() {
                 onClick={() => {
                   setI(0);
                   setScore(0);
+                  clock.restart();
                 }}
               >
                 Go again
@@ -65,6 +75,7 @@ export function Grammar() {
                         disabled={pick !== null}
                         onClick={() => {
                           setPick(k);
+                          results.current.push({ item: g.id, correct: k === g.answer });
                           if (k === g.answer) setScore((s) => s + 1);
                         }}
                         className={`flex min-h-14 items-center justify-between rounded-[18px] px-5 text-left text-[17px] font-medium ring-2 ring-inset transition ${st === "right" ? "bg-good-tint text-good ring-good" : st === "wrong" ? "bg-bad-tint text-bad ring-bad" : "ring-night/10 hover:ring-night/30 disabled:opacity-50"}`}

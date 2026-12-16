@@ -1,141 +1,14 @@
 "use client";
 
 /**
- * Simulated audio for the Phase 1 prototype.
- * Playback is a timer that drives waveforms and word highlighting; recording is a fake
- * microphone level. No sound is played, no microphone is opened and no speech service is
- * called. Phase 2 swaps these hooks for real audio and speech assessment.
+ * Audio building blocks: waveforms, the live input meter, play buttons and the "hear it" pill.
+ * Real sound and recording live in src/lib/speech.ts.
  */
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { Icon } from "./icons";
-
-/* ── One sound at a time ───────────────────────────────────────────────── */
-let stopCurrent: (() => void) | null = null;
-
-export type PlayState = "idle" | "playing" | "paused" | "ended";
-
-/** A pretend clip of `ms` milliseconds. Speed 0.75 makes it last longer. */
-export function usePlayback(ms: number, speed = 1) {
-  const [state, setState] = useState<PlayState>("idle");
-  const [progress, setProgress] = useState(0);
-  const raf = useRef(0);
-  const last = useRef(0);
-  const prog = useRef(0);
-  const speedRef = useRef(speed);
-  speedRef.current = speed;
-
-  const stop = useCallback((to: PlayState = "paused") => {
-    cancelAnimationFrame(raf.current);
-    setState(to);
-  }, []);
-
-  const tick = useCallback(
-    (t: number) => {
-      const dt = t - last.current;
-      last.current = t;
-      prog.current = Math.min(1, prog.current + (dt * speedRef.current) / ms);
-      setProgress(prog.current);
-      if (prog.current >= 1) {
-        stopCurrent = null;
-        stop("ended");
-        return;
-      }
-      raf.current = requestAnimationFrame(tick);
-    },
-    [ms, stop],
-  );
-
-  const play = useCallback(() => {
-    if (stopCurrent) stopCurrent();
-    if (prog.current >= 1) prog.current = 0;
-    stopCurrent = () => stop("paused");
-    last.current = performance.now();
-    setState("playing");
-    raf.current = requestAnimationFrame(tick);
-  }, [tick, stop]);
-
-  const pause = useCallback(() => {
-    stopCurrent = null;
-    stop("paused");
-  }, [stop]);
-
-  const reset = useCallback(() => {
-    cancelAnimationFrame(raf.current);
-    prog.current = 0;
-    setProgress(0);
-    setState("idle");
-  }, []);
-
-  const seek = useCallback((p: number) => {
-    prog.current = Math.max(0, Math.min(1, p));
-    setProgress(prog.current);
-  }, []);
-
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
-
-  const playing = state === "playing";
-  return { state, playing, progress, play, pause, reset, seek, toggle: playing ? pause : play, seconds: (ms / 1000) / speed };
-}
-
-/* ── Fake microphone ───────────────────────────────────────────────────── */
-
-export type RecState = "idle" | "listening" | "thinking" | "done";
-
-/** Pretend recording: a live level for the waveform, then a short "checking" beat. */
-export function useRecorder({ maxMs = 4200, thinkMs = 1100 }: { maxMs?: number; thinkMs?: number } = {}) {
-  const [state, setState] = useState<RecState>("idle");
-  const [levels, setLevels] = useState<number[]>(() => Array(36).fill(0.06));
-  const [elapsed, setElapsed] = useState(0);
-  const timers = useRef<number[]>([]);
-  const raf = useRef(0);
-  const started = useRef(0);
-
-  const clear = () => {
-    timers.current.forEach((t) => clearTimeout(t));
-    timers.current = [];
-    cancelAnimationFrame(raf.current);
-  };
-
-  const finish = useCallback(() => {
-    clear();
-    setState("thinking");
-    setLevels((l) => l.map(() => 0.06));
-    timers.current.push(window.setTimeout(() => setState("done"), thinkMs));
-  }, [thinkMs]);
-
-  const start = useCallback(() => {
-    clear();
-    if (stopCurrent) stopCurrent();
-    setState("listening");
-    started.current = performance.now();
-    let phase = 0;
-    const loop = () => {
-      phase += 0.35;
-      const t = performance.now() - started.current;
-      // syllable-ish bursts with pauses between words
-      const syll = Math.max(0, Math.sin(phase)) * (0.55 + Math.random() * 0.45);
-      const gap = Math.sin(t / 380) > -0.55 ? 1 : 0.15;
-      const v = Math.max(0.06, Math.min(1, syll * gap));
-      setLevels((l) => [...l.slice(1), v]);
-      setElapsed(t);
-      raf.current = requestAnimationFrame(loop);
-    };
-    raf.current = requestAnimationFrame(loop);
-    timers.current.push(window.setTimeout(finish, maxMs));
-  }, [finish, maxMs]);
-
-  const reset = useCallback(() => {
-    clear();
-    setState("idle");
-    setElapsed(0);
-    setLevels(Array(36).fill(0.06));
-  }, []);
-
-  useEffect(() => clear, []);
-
-  return { state, levels, elapsed, start, stop: finish, reset, toggle: state === "listening" ? finish : start };
-}
+import { useSpeech } from "@/lib/speech";
+import type { AccentId } from "./accents";
 
 /* ── Waveform ──────────────────────────────────────────────────────────── */
 
@@ -279,13 +152,20 @@ export function PlayButton({
   );
 }
 
-/** A compact "hear it" pill: play button + waveform + duration. */
-export function ClipPlayer({ text, label, ms = 2400, className = "", variant = "accent", bars = 32, height = 34 }: { text: string; label?: string; ms?: number; className?: string; variant?: "accent" | "night" | "white" | "soft"; bars?: number; height?: number }) {
-  const p = usePlayback(ms);
+/** Just the button: says `text` in the accent's voice. */
+export function SayButton({ text, accent, speed = 1, size = 44, variant = "soft", label, slow }: { text: string; accent: AccentId; speed?: number; size?: number; variant?: "accent" | "night" | "white" | "soft"; label?: string; slow?: boolean }) {
+  const p = useSpeech(text, accent, speed);
+  return <PlayButton label={label ?? text} playing={p.playing} onClick={p.toggle} size={size} variant={variant} slow={slow} />;
+}
+
+/** A compact "hear it" pill: play button + waveform, read aloud in the accent's voice. */
+export function ClipPlayer({ text, accent = "uk", speed = 1, label, className = "", variant = "accent", bars = 32, height = 34 }: { text: string | string[]; accent?: AccentId; speed?: number; label?: string; className?: string; variant?: "accent" | "night" | "white" | "soft"; bars?: number; height?: number }) {
+  const p = useSpeech(text, accent, speed);
+  const seed = Array.isArray(text) ? text.join(" ") : text;
   return (
-    <div className={`flex items-center gap-3 ${className}`}>
-      <PlayButton label={label ?? `“${text}”`} playing={p.playing} onClick={p.toggle} size={44} variant={variant} />
-      <Waveform seed={text} bars={bars} height={height} progress={p.progress} playing={p.playing} onSeek={p.seek} />
+    <div className={`flex min-w-0 items-center gap-3 ${className}`}>
+      <PlayButton label={label ?? `“${seed}”`} playing={p.playing} onClick={p.toggle} size={44} variant={variant} />
+      <Waveform seed={seed} bars={bars} height={height} progress={p.progress} playing={p.playing} onSeek={p.seek} />
     </div>
   );
 }
@@ -309,18 +189,4 @@ export function useKaraoke(text: string, progress: number, active: boolean) {
   return { words, current };
 }
 
-/** Pretend pronunciation scores, stable for a phrase. Most words land; one or two need work. */
-export function fakeScores(text: string, attempt = 0) {
-  const words = text.split(" ");
-  let x = hash(text + attempt) || 7;
-  const rnd = () => ((x = (x * 1103515245 + 12345) >>> 0), (x % 1000) / 1000);
-  const weakA = Math.floor(rnd() * words.length);
-  const weakB = attempt === 0 && words.length > 4 ? Math.floor(rnd() * words.length) : -1;
-  return words.map((w, i) => {
-    const base = i === weakA ? 0.55 + rnd() * 0.15 : i === weakB ? 0.7 + rnd() * 0.1 : 0.84 + rnd() * 0.16;
-    const bonus = attempt * 0.12;
-    return { word: w, score: Math.min(1, base + (i === weakA ? bonus * 2 : bonus)) };
-  });
-}
-
-export const scoreTone = (s: number) => (s >= 0.82 ? "good" : s >= 0.65 ? "warn" : "bad") as "good" | "warn" | "bad";
+export { scoreTone } from "@/content/scoring";

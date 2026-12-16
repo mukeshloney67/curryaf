@@ -132,10 +132,10 @@ export function Tag({ children, tone = "mist", className = "", icon }: { childre
   );
 }
 
-/** Marks numbers and people in the design as made up for the prototype. */
+/** Marks numbers and people on public pages as made-up examples. */
 export function DemoTag({ className = "" }: { className?: string }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border border-dashed border-current px-2 py-0.5 text-[11px] font-semibold opacity-70 ${className}`} title="Demonstration data for the design prototype">
+    <span className={`inline-flex items-center gap-1 rounded-full border border-dashed border-current px-2 py-0.5 text-[11px] font-semibold opacity-70 ${className}`} title="Example data, not real learners">
       Example data
     </span>
   );

@@ -9,7 +9,8 @@ import { emailMode } from "../email";
 import { fail, type Learner, type Viewer } from "../http";
 import { currentPlan } from "../plans";
 import { phoneOtpMode } from "../sms";
-import { grantOnce } from "./aura";
+import { grantOnce, levelFor } from "./aura";
+import { perAccent, streakOf, todayMinutes, weekMinutes } from "./stats";
 import { itemsById, shape } from "./content";
 import { notify, unreadCount } from "./notify";
 
@@ -63,7 +64,7 @@ export async function onboard(v: Viewer, input: z.infer<typeof onboardingInput>)
     await db.update(t.learners).set({ ...answers, updatedAt: new Date() }).where(eq(t.learners.userId, v.user.id));
     return { created: false };
   }
-  const name = input.name ?? (v.user.name && v.user.name !== "New student" ? v.user.name : "learner");
+  const name = input.name ?? (v.user.name && !["New student", "New learner"].includes(v.user.name) ? v.user.name : "learner");
   const handle = await freeHandle(name);
   const avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
   await db.insert(t.learners).values({ userId: v.user.id, handle, avatar, prefs: DEFAULT_PREFS, ...answers }).onConflictDoNothing();
@@ -110,7 +111,7 @@ export async function me(v: Viewer | null) {
     isAdmin: v.isAdmin,
     user: {
       id: v.user.id,
-      name: v.user.name === "New student" ? "" : v.user.name,
+      name: ["New student", "New learner"].includes(v.user.name) ? "" : v.user.name,
       email: realEmail(v.user.email),
       emailVerified: v.user.emailVerified,
       phone: v.user.phoneNumber?.replace(/^\+91/, "") ?? null,
@@ -123,7 +124,18 @@ export async function me(v: Viewer | null) {
     },
     plan,
     unread: await unreadCount(v.user.id),
+    glance: l ? await glance(v.user.id) : null,
   };
+}
+
+/** The numbers the app header shows on every page: streak, today's minutes, and each track's progress. */
+async function glance(userId: string) {
+  const [streak, today, week, tracks, level, words, badges] = await Promise.all([
+    streakOf(userId), todayMinutes(userId), weekMinutes(userId), perAccent(userId), levelFor(userId),
+    db.$count(t.learnedItems, eq(t.learnedItems.userId, userId)), db.$count(t.badgesEarned, eq(t.badgesEarned.userId, userId)),
+  ]);
+  const pct = (a: "au" | "uk" | "us") => (tracks[a].total ? tracks[a].done / tracks[a].total : 0);
+  return { streak: streak.current, best: streak.best, doneToday: streak.doneToday, todayMinutes: today, week: week.week, weekday: week.today, tracks: { au: pct("au"), uk: pct("uk"), us: pct("us") }, level, words, badges };
 }
 
 /* ── Saved words ──────────────────────────────────────────────────── */

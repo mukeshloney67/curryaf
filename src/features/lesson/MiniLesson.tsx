@@ -3,7 +3,9 @@
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { ACCENTS, type AccentId } from "@/design/accents";
-import { fakeScores, LiveWave, PlayButton, scoreTone, usePlayback, useRecorder, Waveform } from "@/design/audio";
+import { PlayButton, Waveform } from "@/design/audio";
+import { useSpeech } from "@/lib/speech";
+import { SpeakPanel } from "../practice/SpeakPanel";
 import { Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Confetti } from "@/design/overlay";
@@ -66,18 +68,15 @@ export function MiniLesson({ accent, onAccentChange, size = "md" }: { accent: Ac
   const [pickB, setPickB] = useState<number | null>(null);
   const [fire, setFire] = useState(0);
   const [aura, setAura] = useState(0);
-  const play = usePlayback(2200);
-  const rec = useRecorder({ maxMs: 3200 });
-  const scores = fakeScores(S.say, 1);
+  const play = useSpeech(S.listen.text, accent);
+  const [said, setSaid] = useState<number | null>(null);
 
   // Changing accent restarts the lesson.
   useEffect(() => {
     setStep(0);
     setPickA(null);
     setPickB(null);
-    rec.reset();
-    play.reset();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setSaid(null);
   }, [accent]);
 
   useEffect(() => {
@@ -175,30 +174,9 @@ export function MiniLesson({ accent, onAccentChange, size = "md" }: { accent: Ac
           )}
 
           {step === 2 && (
-            <motion.div key="s2" initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }} transition={{ type: "spring", stiffness: 320, damping: 32 }} className="flex flex-col items-center gap-6 pt-8 text-center">
+            <motion.div key="s2" initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }} transition={{ type: "spring", stiffness: 320, damping: 32 }} className="flex flex-col items-center gap-3 pt-6 text-center">
               <p className="text-sm font-semibold text-mute">Say it out loud</p>
-              <p className="voice text-[clamp(30px,3.4vw,42px)] leading-tight" style={accent === "us" ? { fontSize: "clamp(36px,4vw,50px)" } : accent === "au" ? { fontSize: "clamp(24px,2.8vw,34px)" } : undefined}>
-                {S.say.split(" ").map((w, i) => {
-                  const t = rec.state === "done" ? scoreTone(scores[i].score) : null;
-                  return (
-                    <span key={i} className={t === "good" ? "text-good" : t ? "text-warn underline decoration-wavy decoration-2 underline-offset-4" : ""}>
-                      {w}{" "}
-                    </span>
-                  );
-                })}
-              </p>
-              <div className="h-16 w-full max-w-[360px]">{rec.state === "listening" ? <LiveWave levels={rec.levels.slice(-28)} height={64} /> : rec.state === "thinking" ? <p className="pt-5 text-sm text-mute">Checking…</p> : rec.state === "done" ? <p className="pt-4 text-[15px] font-medium">Sounds natural. Nice one.</p> : null}</div>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.92 }}
-                onClick={rec.toggle}
-                disabled={rec.state === "thinking"}
-                aria-label={rec.state === "listening" ? "Stop recording" : "Start recording"}
-                className={`relative inline-flex size-20 items-center justify-center rounded-full shadow-[0_5px_0_var(--accent-deep)] ${rec.state === "listening" ? "bg-bad text-white" : "bg-accent text-on-accent"}`}
-              >
-                {rec.state === "listening" && <span className="absolute inset-0 animate-ring rounded-full bg-bad" />}
-                <Icon name={rec.state === "listening" ? "stop" : rec.state === "done" ? "replay" : "mic"} size={30} className="relative" />
-              </motion.button>
+              <SpeakPanel text={S.say} accent={accent} save={false} onScored={setSaid} />
             </motion.div>
           )}
 
@@ -231,7 +209,7 @@ export function MiniLesson({ accent, onAccentChange, size = "md" }: { accent: Ac
                     setStep(0);
                     setPickA(null);
                     setPickB(null);
-                    rec.reset();
+                    setSaid(null);
                     if (onAccentChange) onAccentChange(accent === "uk" ? "us" : accent === "us" ? "au" : "uk");
                   }}
                 >
@@ -249,9 +227,9 @@ export function MiniLesson({ accent, onAccentChange, size = "md" }: { accent: Ac
           <p className="min-w-0 flex-1 text-[15px]" aria-live="polite">
             {step === 0 && pickA !== null && (okA ? <span className="font-medium text-good">Spot on. {S.listen.why}</span> : <span className="font-medium text-bad">Not quite. Listen again and try another.</span>)}
             {step === 1 && pickB !== null && (okB ? <span className="font-medium text-good">Nailed it. {S.gap.why}</span> : <span className="font-medium text-bad">Close. Try another word.</span>)}
-            {step === 2 && rec.state === "idle" && <span className="text-mute">Tap the mic. This preview doesn&apos;t record anything.</span>}
+            {step === 2 && said === null && <span className="text-mute">Tap the mic and say it. Nothing is saved.</span>}
           </p>
-          <Button size="lg" disabled={(step === 0 && !okA) || (step === 1 && !okB) || (step === 2 && rec.state !== "done")} onClick={() => setStep((s) => s + 1)} iconRight="arrowRight">
+          <Button size="lg" disabled={(step === 0 && !okA) || (step === 1 && !okB) || (step === 2 && said === null)} onClick={() => setStep((s) => s + 1)} iconRight="arrowRight">
             Continue
           </Button>
         </div>

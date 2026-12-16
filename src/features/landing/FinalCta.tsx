@@ -1,7 +1,8 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { LiveWave, useRecorder } from "@/design/audio";
+import { LiveWave } from "@/design/audio";
+import { useMic } from "@/lib/speech";
 import { Mascot } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { ButtonLink } from "@/design/ui";
@@ -19,8 +20,8 @@ import { useLandingAccent } from "./Hero";
 /** "Go on, say something." A mic you can actually press, then the sign-up. */
 export function FinalCta() {
   const { accent } = useLandingAccent();
-  const rec = useRecorder({ maxMs: 2600, thinkMs: 500 });
-  const said = rec.state === "done";
+  const rec = useMic({ accent, maxMs: 4000 });
+  const said = rec.state === "done" || rec.state === "error";
   return (
     <section aria-labelledby="final-cta" className="grain relative overflow-hidden bg-night text-white">
       <div className="shell-wide flex flex-col items-center py-24 text-center sm:py-32">
@@ -41,17 +42,17 @@ export function FinalCta() {
             ) : said ? (
               <motion.div key="m" className="flex items-center gap-4 text-left" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
                 <Mascot accent={accent} mood="grin" size={84} />
-                <p className="max-w-[22ch] text-lg font-medium">That&apos;s the spirit. Now let&apos;s make it a habit.</p>
+                <p className="max-w-[26ch] text-lg font-medium">{rec.transcript ? <>“{rec.transcript}”. That&apos;s the spirit. Now let&apos;s make it a habit.</> : "That's the spirit. Now let's make it a habit."}</p>
               </motion.div>
             ) : (
               <motion.button
                 key="b"
                 type="button"
-                onClick={rec.start}
+                onClick={() => rec.start()}
                 whileTap={{ scale: 0.9 }}
                 whileHover={{ scale: 1.05 }}
                 className="relative inline-flex size-24 items-center justify-center rounded-full bg-accent text-on-accent"
-                aria-label="Press and say something (nothing is recorded)"
+                aria-label="Press and say something (nothing is saved)"
               >
                 <span className="absolute inset-0 animate-ring rounded-full bg-accent" />
                 <Icon name="mic" size={36} className="relative" />

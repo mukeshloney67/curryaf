@@ -1,23 +1,28 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
 import { AccentBadge } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Segmented } from "@/design/ui";
-import { setProto } from "@/prototype/store";
+import { toast } from "@/design/overlay";
+import { api, errorText } from "@/lib/api";
+import { refreshProgress, useSetAccent } from "@/lib/session";
+import { track } from "@/lib/track";
+import type { PracticeResult } from "@/lib/types";
 import { useAppAccent } from "../app/accent";
 import { KineticText } from "@/design/kinetic";
 
 /** Accent picker for practice screens. Changing it changes the learner's current accent. */
 export function AccentPick({ value, onChange }: { value: AccentId; onChange?: (a: AccentId) => void }) {
+  const setAccent = useSetAccent();
   return (
     <Segmented
       label="Accent"
       value={value}
       onChange={(a) => {
-        setProto({ accent: a });
+        setAccent(a);
         onChange?.(a);
       }}
       indicatorClass="bg-accent"
@@ -57,4 +62,41 @@ export function PracticeHeader({ title, sub, icon, children }: { title: string; 
       </div>
     </div>
   );
+}
+
+/* ── Saving practice ──────────────────────────────────────────────── */
+
+type PracticeBody = {
+  skill: "speaking" | "pronunciation" | "listening" | "vocabulary" | "grammar" | "slang";
+  accent: AccentId | null;
+  seconds: number;
+  results: { item?: string; correct: boolean }[];
+  known?: string[];
+};
+
+/**
+ * Saves a finished practice round: minutes and accuracy count towards progress, misses go into
+ * revision, and Aura is added (up to a daily cap). Shows what was earned.
+ */
+export async function savePractice(body: PracticeBody): Promise<PracticeResult | null> {
+  try {
+    const r = await api<PracticeResult>("/api/practice", { body: { ...body, seconds: Math.min(3600, Math.round(body.seconds)) } });
+    if (r.aura) toast(`+${r.aura} Aura`, { icon: "aura", tone: "good" });
+    for (const b of r.badges) toast(`Badge unlocked: ${b.name}`, { icon: "star", tone: "good" });
+    track("practice_done", { skill: body.skill });
+    refreshProgress();
+    return r;
+  } catch (e) {
+    toast(errorText(e));
+    return null;
+  }
+}
+
+/** Seconds since the round started; `restart` begins a new one. */
+export function useStopwatch() {
+  const at = useRef(0);
+  useEffect(() => {
+    at.current = Date.now();
+  }, []);
+  return useMemo(() => ({ seconds: () => (Date.now() - at.current) / 1000, restart: () => (at.current = Date.now()) }), []);
 }

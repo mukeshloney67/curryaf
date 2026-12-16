@@ -7,8 +7,11 @@ import { ACCENT_ORDER, ACCENTS, type AccentId } from "@/design/accents";
 import { AccentBadge } from "@/design/brand";
 import { Icon } from "@/design/icons";
 import { Button, Field } from "@/design/ui";
-import { AuthFrame, OrRule, PasswordField, SocialButtons } from "@/features/auth/AuthFrame";
-import { setProto, signInDemo } from "@/prototype/store";
+import { AuthFrame, OrRule, PasswordField, PhoneSignIn, SocialButtons } from "@/features/auth/AuthFrame";
+import { refresh, useApi } from "@/lib/api";
+import { authClient } from "@/lib/auth-client";
+import { track } from "@/lib/track";
+import type { PublicInfo } from "@/lib/types";
 import { KineticText } from "@/design/kinetic";
 
 const LINES = { uk: "Lovely to meet you.", us: "Hey! Glad you're here.", au: "Welcome aboard, mate." };
@@ -41,19 +44,33 @@ export function JoinView({ initial }: { initial: AccentId | null }) {
     agree: !agree ? "Please agree to the terms to continue." : "",
   };
 
-  const create = (n?: string) => {
-    setBusy(true);
-    setTimeout(() => {
-      signInDemo({ fresh: true, name: (n ?? name.trim().split(" ")[0]) || "Maya" });
-      if (accent) setProto({ accent, exploreAll: false });
-      router.push(`/onboarding${accent ? `?accent=${accent}` : ""}`);
-    }, 700);
+  const [error, setError] = useState("");
+  const [phone, setPhone] = useState(false);
+  const info = useApi<PublicInfo>("/api/public", { revalidateIfStale: false }).data;
+  const onboarding = `/onboarding${accent ? `?accent=${accent}` : ""}`;
+
+  const welcome = async () => {
+    track("sign_up", { method: phone ? "phone" : "email" });
+    await refresh("/api/me");
+    router.push(onboarding);
   };
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setTried(true);
+    setError("");
     if (Object.values(errs).some(Boolean)) return;
-    create();
+    setBusy(true);
+    const r = await authClient.signUp.email({ email: email.trim(), password: pw, name: name.trim() }).catch(() => null);
+    setBusy(false);
+    if (!r || r.error) {
+      const code = r?.error?.code ?? "";
+      return setError(
+        /USER_ALREADY_EXISTS|EXISTS/i.test(code) ? "There's already an account with that email. Log in instead, or reset your password."
+          : r?.error?.status === 429 ? "Too many tries. Wait a few minutes and try again."
+          : (r?.error?.message ?? "We couldn't create your account. Try again."),
+      );
+    }
+    await welcome();
   };
 
   return (
@@ -84,13 +101,21 @@ export function JoinView({ initial }: { initial: AccentId | null }) {
         <p className="mt-2 text-[13px] text-mute">{accent ? "You can add the others later." : "Skip this to explore all three."}</p>
       </fieldset>
 
-      <div className="mt-6">
-        <SocialButtons verb="Sign up" onPick={() => create("Maya")} />
-        <OrRule />
-      </div>
+      {phone ? (
+        <div className="mt-6">
+          <PhoneSignIn onDone={welcome} onBack={() => setPhone(false)} dev={info?.auth.phoneDev} />
+        </div>
+      ) : (
+        <>
+      {info && (info.auth.google || info.auth.phone) && (
+        <div className="mt-6">
+          <SocialButtons verb="Sign up" next={onboarding} google={info.auth.google} phone={info.auth.phone} onPhone={() => setPhone(true)} />
+          <OrRule />
+        </div>
+      )}
 
-      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="First name" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} error={tried ? errs.name : ""} />
+      <form noValidate onSubmit={submit} className={`flex flex-col gap-4 ${info && !(info.auth.google || info.auth.phone) ? "mt-6" : ""}`}>
+        <Field label="First name" autoComplete="given-name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} error={tried ? errs.name : ""} />
         <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={tried ? errs.email : ""} />
         <div>
           <PasswordField value={pw} onChange={setPw} error={tried ? errs.pw : ""} autoComplete="new-password" />
@@ -123,10 +148,17 @@ export function JoinView({ initial }: { initial: AccentId | null }) {
           </span>
         </label>
         {tried && errs.agree && <p className="-mt-2 text-sm font-medium text-bad">{errs.agree}</p>}
+        {error && (
+          <p role="alert" className="flex items-center gap-2 rounded-2xl bg-bad-tint p-3 text-[15px] font-medium text-bad">
+            <Icon name="info" size={18} /> {error}
+          </p>
+        )}
         <Button type="submit" size="lg" block disabled={busy} className="mt-2">
           {busy ? "Creating your account…" : "Create account"}
         </Button>
       </form>
+        </>
+      )}
       <p className="mt-8 text-[15px] text-night/75">
         Already have an account?{" "}
         <Link href="/login" className="font-semibold text-night underline decoration-2 underline-offset-4">
