@@ -1,13 +1,12 @@
 /**
- * Days, seasons and scoring rules that everything else leans on. No database needed.
+ * Rules everything else leans on: days in India time, levels, and pronunciation scoring.
+ * No database needed.
  */
 import "./env";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mockAura, levelOf } from "../src/server/services/aura";
-import { divisionOf, seasonOf } from "../src/server/services/league";
-import { districtLock } from "../src/server/services/profile";
-import { minutesFor } from "../src/server/services/weakspot";
+import { levelFloor, levelOf } from "../src/content/curriculum";
+import { scoreSpeech } from "../src/content/scoring";
 import { addDays, daysBetween, istDay, istDayStart, weekStart } from "../src/server/time";
 
 test("the day turns over at midnight in India, not in UTC", () => {
@@ -19,34 +18,26 @@ test("the day turns over at midnight in India, not in UTC", () => {
   assert.equal(weekStart("2026-12-06"), "2026-11-30", "weeks start on Monday");
 });
 
-test("league seasons are eight weeks, back to back", () => {
-  const one = seasonOf("2026-11-30");
-  assert.deepEqual([one.n, one.start, one.end], [1, "2026-11-30", "2027-01-25"]);
-  const two = seasonOf("2027-01-25");
-  assert.deepEqual([two.n, two.start], [2, "2027-01-25"]);
-  assert.equal(seasonOf("2027-01-24").n, 1);
+test("levels get further apart as they go up", () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map(levelFloor), [0, 100, 300, 600, 1000]);
+  assert.equal(levelOf(0).level, 1);
+  assert.equal(levelOf(99).level, 1);
+  assert.equal(levelOf(100).level, 2);
+  const l = levelOf(450);
+  assert.deepEqual([l.level, l.floor, l.next], [3, 300, 600]);
+  assert.equal(l.pct, 0.5);
 });
 
-test("a district move locks until the season ends, and only within that season", () => {
-  const season = seasonOf();
-  const lock = districtLock(new Date());
-  assert.deepEqual(lock, { until: season.end });
-  assert.equal(districtLock(new Date(istDayStart(season.start).getTime() - 1)), null, "a move last season doesn't count");
-  assert.equal(districtLock(null), null);
-});
-
-test("districts sit in the right division", () => {
-  assert.equal(divisionOf("Doda"), "jammu");
-  assert.equal(divisionOf("Kupwara"), "kashmir");
-});
-
-test("aura and levels", () => {
-  assert.equal(mockAura(9.75), 49, "5 per mark, rounded");
-  assert.equal(mockAura(-3), 0, "never below zero");
-  assert.deepEqual(levelOf(0), { level: 1, toNext: 200, pct: 0 });
-  assert.deepEqual(levelOf(450), { level: 3, toNext: 150, pct: 25 });
-});
-
-test("weak spot clocks fit the length", () => {
-  assert.deepEqual([5, 9, 10, 25, 49, 50, 60].map(minutesFor), [5, 5, 10, 15, 25, 30, 30]);
+test("speech scoring: right words score high, near misses partly, missing words zero", () => {
+  const exact = scoreSpeech("I'm absolutely knackered.", "i'm absolutely knackered");
+  assert.ok(exact.score > 0.95, "punctuation and case don't matter");
+  const near = scoreSpeech("I'm absolutely knackered.", "I'm absolutely naked");
+  assert.ok(near.words[2].score > 0 && near.words[2].score < 0.7, "a near miss gets partial credit");
+  assert.ok(near.words[0].score > 0.95, "the words before it still score");
+  const missing = scoreSpeech("Could I get a flat white, please?", "could I get a flat white");
+  assert.equal(missing.words.at(-1)!.score, 0, "a word not said scores zero");
+  assert.ok(missing.words[3].score > 0.95, "one missing word doesn't shift the rest");
+  const extra = scoreSpeech("No worries, mate.", "um no worries at all mate");
+  assert.ok(extra.score > 0.9, "extra words don't count against you");
+  assert.equal(scoreSpeech("Hello there", "").score, 0);
 });

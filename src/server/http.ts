@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { auth } from "./auth";
 import { db } from "./db";
-import { profiles, rateLimit, user as users } from "./db/schema";
+import { learners, rateLimit, user as users } from "./db/schema";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public code = "request_error") {
@@ -39,16 +39,17 @@ export async function getViewer() {
   if (!session) return null;
   // The session cookie keeps a copy of the user for a few minutes. Read the row itself, so a new
   // name, phone number or admin role shows at once, and a deleted account stops working at once.
-  const [row] = await db.select({ user: users, profile: profiles }).from(users)
-    .leftJoin(profiles, eq(profiles.userId, users.id))
+  const [row] = await db.select({ user: users, learner: learners }).from(users)
+    .leftJoin(learners, eq(learners.userId, users.id))
     .where(eq(users.id, session.session.userId));
   if (!row) return null;
   const user = row.user as SessionUser;
-  return { user, session: session.session, profile: row.profile ?? null, isAdmin: isAdminUser(user) };
+  return { user, session: session.session, learner: row.learner ?? null, isAdmin: isAdminUser(user) };
 }
 
 export type Viewer = NonNullable<Awaited<ReturnType<typeof getViewer>>>;
-export type Student = Viewer & { profile: NonNullable<Viewer["profile"]> };
+/** Signed in and onboarded. */
+export type Learner = Viewer & { learner: NonNullable<Viewer["learner"]> };
 
 export async function requireUser(): Promise<Viewer> {
   const v = await getViewer();
@@ -56,11 +57,11 @@ export async function requireUser(): Promise<Viewer> {
   return v!;
 }
 
-/** Signed in and finished sign-up (has a district, exam and username). */
-export async function requireStudent(): Promise<Student> {
+/** Signed in and finished onboarding (has an accent, goal, level and daily goal). */
+export async function requireLearner(): Promise<Learner> {
   const v = await requireUser();
-  if (!v.profile) fail(403, "Finish signing up first.", "no_profile");
-  return v as Student;
+  if (!v.learner) fail(403, "Finish setting up first.", "not_onboarded");
+  return v as Learner;
 }
 
 export async function requireAdmin(): Promise<Viewer> {

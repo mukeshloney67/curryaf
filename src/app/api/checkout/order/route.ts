@@ -1,8 +1,11 @@
-import { handle, limit, readJson, requireStudent } from "@/server/http";
+import { handle, limit, readJson, requireLearner } from "@/server/http";
+import { trackServer } from "@/server/learn/analytics";
 import { createOrder, orderInput } from "@/server/services/billing";
 
 export const POST = handle(async (req) => {
-  const s = await requireStudent();
-  await limit(`order:${s.user.id}`, 10, 600);
-  return createOrder(s, await readJson(req, orderInput));
+  const l = await requireLearner();
+  await limit(`order:${l.user.id}`, 10, 600);
+  const input = await readJson(req, orderInput);
+  await trackServer(l.user.id, "checkout_start", { product: input.product });
+  return createOrder(l, input);
 });

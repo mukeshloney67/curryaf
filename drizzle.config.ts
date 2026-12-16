@@ -22,7 +22,7 @@ function credentials(url: string | undefined) {
 }
 
 export default defineConfig({
-  schema: "./src/server/db/schema.ts",
+  schema: ["./src/server/db/schema.ts", "./src/server/db/legacy.ts"],
   out: "./drizzle",
   dialect: "postgresql",
   casing: "snake_case",

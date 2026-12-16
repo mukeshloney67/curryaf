@@ -1,45 +1,47 @@
 /**
- * What each plan costs and allows. Prices come from environment variables (in rupees) so they
- * can change without a code change; until they're set, checkout stays closed.
+ * Free and Plus: what each costs and allows. Prices come from environment variables (in rupees) so
+ * they can change without a code change; until they're set, checkout stays closed.
  */
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "./db";
 import { memberships } from "./db/schema";
 import { istDay } from "./time";
 
-export type Product = "pro_month" | "pro_year" | "pack";
+export type Product = "plus_month" | "plus_year";
 
-const rupees = (name: string) => {
-  const n = Number(process.env[name]);
-  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+const rupees = (...names: string[]) => {
+  for (const name of names) {
+    const n = Number(process.env[name]);
+    if (Number.isFinite(n) && n > 0) return Math.round(n);
+  }
+  return null;
 };
 
-/** Prices in rupees, or null when not set yet. */
-export function prices() {
-  return { pro_month: rupees("PRICE_PRO_MONTH"), pro_year: rupees("PRICE_PRO_YEAR"), pack: rupees("PRICE_PACK") } as Record<Product, number | null>;
+/** Prices in rupees, or null when not set yet. PRICE_PRO_* are the names from before Plus. */
+export function prices(): Record<Product, number | null> {
+  return { plus_month: rupees("PRICE_PLUS_MONTH", "PRICE_PRO_MONTH"), plus_year: rupees("PRICE_PLUS_YEAR", "PRICE_PRO_YEAR") };
 }
 
-/** How long each purchase lasts. A pack runs until the exam, which we take as six months. */
-export const DURATION_DAYS: Record<Product, number> = { pro_month: 30, pro_year: 365, pack: 182 };
+/** How long each purchase lasts. Payments are one-off, so nothing renews by itself. */
+export const DURATION_DAYS: Record<Product, number> = { plus_month: 30, plus_year: 365 };
+
+/** Stored in the database under the names from before Plus. */
+export const DB_PRODUCT = { plus_month: "pro_month", plus_year: "pro_year" } as const;
 
 /** What the free plan allows. Shown on the pricing page and enforced by the server. */
 export const FREE_LIMITS = {
-  practiceSetsPerDay: 10,
-  fullMocksPerMonth: 1,
-  /** Fix-my-mistakes only reaches back this far on the free plan. */
-  mistakesDays: 7,
+  /** AI conversation sessions a day. */
+  conversationsPerDay: 3,
+  /** Revision cards a day. */
+  reviewsPerDay: 10,
 };
 
 export type PlanInfo = {
-  tier: "free" | "pro" | "pack";
-  billing?: "month" | "year" | "exam";
-  /** For a pack plan, its exam (the pack that runs longest, when there are several). */
-  exam?: string;
-  /** Every exam pack running now and the IST day each ends, longest first. Students can hold packs for several exams. */
-  packs?: { exam: string; until: string }[];
-  /** When this run of the plan started, e.g. "2026-12-03" (IST). */
+  tier: "free" | "plus";
+  billing?: "month" | "year";
+  /** When this run of Plus started, e.g. "2026-12-03" (IST). */
   since?: string;
-  /** The IST day it ends, counting time already bought on top. Payments are one-off, so nothing renews by itself. */
+  /** The IST day it ends, counting time already bought on top. */
   until?: string;
 };
 
@@ -61,26 +63,13 @@ function runOf(rows: MembershipRow[], from: MembershipRow) {
   return { since, until };
 }
 
-/** The best plan running right now: Pro beats exam packs. */
+/** Plus if a paid membership is running now. Memberships from the exam product's Pro also count. */
 export async function currentPlan(userId: string, at = new Date()): Promise<PlanInfo> {
-  const rows = await db.select().from(memberships).where(eq(memberships.userId, userId));
-  const live = (r: MembershipRow) => r.startsAt <= at && r.endsAt > at;
-  const packRows = (exam: string) => rows.filter((r) => r.tier === "pack" && r.exam === exam);
-  const packs = [...new Set(rows.filter((r) => r.tier === "pack" && r.exam && live(r)).map((r) => r.exam!))]
-    .map((exam) => ({ exam, ...runOf(packRows(exam), packRows(exam).find(live)!) }))
-    .sort((a, b) => b.until.getTime() - a.until.getTime());
-  const packList = packs.length ? { packs: packs.map((p) => ({ exam: p.exam, until: istDay(p.until) })) } : {};
-
-  const pro = rows.find((r) => r.tier === "pro" && live(r));
-  if (pro) {
-    const run = runOf(rows.filter((r) => r.tier === "pro"), pro);
-    return { tier: "pro", billing: pro.billing as PlanInfo["billing"], since: istDay(run.since), until: istDay(run.until), ...packList };
-  }
-  const first = packs[0];
-  if (!first) return FREE;
-  return { tier: "pack", billing: "exam", exam: first.exam, since: istDay(first.since), until: istDay(first.until), ...packList };
+  const rows = await db.select().from(memberships).where(and(eq(memberships.userId, userId), eq(memberships.tier, "pro")));
+  const live = rows.find((r) => r.startsAt <= at && r.endsAt > at);
+  if (!live) return FREE;
+  const run = runOf(rows, live);
+  return { tier: "plus", billing: live.billing === "year" ? "year" : "month", since: istDay(run.since), until: istDay(run.until) };
 }
 
-/** Whether a plan opens a Pro mock for `exam` ("Any" for mocks open to every exam). */
-export const unlocks = (p: PlanInfo, exam: string) =>
-  p.tier === "pro" || (p.tier === "pack" && (exam === "Any" || !!p.packs?.some((x) => x.exam === exam)));
+export const isPlus = (p: PlanInfo) => p.tier === "plus";

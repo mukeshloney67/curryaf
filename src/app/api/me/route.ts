@@ -1,16 +1,16 @@
+import { headers } from "next/headers";
 import { auth } from "@/server/auth";
 import { getViewer, handle, readJson, requireUser } from "@/server/http";
-import { deleteAccount, me, profilePatch, updateProfile } from "@/server/services/profile";
-import { headers } from "next/headers";
+import { deleteAccount, learnerPatch, me, updateLearner } from "@/server/learn/account";
 
 export const dynamic = "force-dynamic";
 
-/** Who is signed in, their profile, plan and sign-in options. Works signed out too. */
+/** Who is signed in, their learner profile, plan and sign-in options. Works signed out too. */
 export const GET = handle(async () => me(await getViewer()));
 
 export const PATCH = handle(async (req) => {
   const v = await requireUser();
-  await updateProfile(v, await readJson(req, profilePatch));
+  await updateLearner(v, await readJson(req, learnerPatch));
   return me(await getViewer());
 });
 

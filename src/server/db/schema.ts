@@ -1,13 +1,11 @@
 /**
- * The whole database: Better Auth's tables first, then CurryAF's own.
- * Change a table here, then run `npm run db:generate` to write a migration.
+ * The database: Better Auth's tables first, then CurryAF's own. Tables from the earlier exam-prep
+ * product live in legacy.ts. Change a table here, then run `npm run db:generate` to write a migration.
  */
-import { sql } from "drizzle-orm";
 import {
-  bigint, boolean, customType, date, index, integer, jsonb, pgEnum, pgSequence, pgTable, primaryKey, real, smallint, text, timestamp, uniqueIndex, uuid,
+  bigint, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, real, smallint, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
-const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 /** Every table has row-level security on and no policies, so Supabase's public API can't read or write it. Our server connects as the table owner. */
 const table = ((...args: Parameters<typeof pgTable>) => pgTable(...args).enableRLS()) as typeof pgTable;
 
@@ -73,183 +71,6 @@ export const rateLimit = table("rate_limit", {
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 });
 
-/* ── Students ─────────────────────────────────────────────────────── */
-
-export type Prefs = { drop: boolean; streak: boolean; league: boolean; calm: boolean; lite: boolean; sound: boolean; time: string };
-
-/** Created by the "vibe check" step of sign-up. No row means the student hasn't finished sign-up. */
-export const profiles = table("profiles", {
-  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
-  username: text("username").notNull().unique(),
-  avatar: text("avatar").notNull().default("#FF8AD1"),
-  district: text("district").notNull(),
-  exam: text("exam").notNull(),
-  goal: text("goal").notNull().default("serious"),
-  prefs: jsonb("prefs").$type<Prefs>().notNull(),
-  /** Last time the student moved district. Their season aura moves with them, so it's once a season. */
-  districtChangedAt: timestamp("district_changed_at", { withTimezone: true }),
-  createdAt: now(),
-  updatedAt: now(),
-});
-
-/* ── Questions ────────────────────────────────────────────────────── */
-
-export const areaEnum = pgEnum("area", ["jk", "static", "ca", "reasoning", "english"]);
-export const difficultyEnum = pgEnum("difficulty", ["easy", "medium", "hard"]);
-export const sourceEnum = pgEnum("question_source", ["pyq", "pdf", "typed", "ai"]);
-export const statusEnum = pgEnum("question_status", ["live", "draft", "review", "held", "removed"]);
-
-/** Numbers for new questions ("#3000" onwards); the seeded ones keep their old ids. */
-export const questionSeq = pgSequence("question_seq", { startWith: 3000 });
-
-export const questions = table("questions", {
-  id: text("id").primaryKey(),
-  text: text("text").notNull(),
-  options: jsonb("options").$type<string[]>().notNull(),
-  /** Index into options. */
-  correct: smallint("correct").notNull(),
-  why: text("why").notNull().default(""),
-  hint: text("hint"),
-  /** Which part of the site it belongs to. */
-  area: areaEnum("area").notNull(),
-  /** The admin panel's subject, e.g. "J&K GK" or "Polity". */
-  subject: text("subject").notNull(),
-  topic: text("topic").notNull(),
-  /** A smaller piece of the topic, for "where it's still soft" breakdowns. */
-  part: text("part"),
-  /** The label on the question card, e.g. "J&K GK · GEOGRAPHY". */
-  tag: text("tag").notNull(),
-  /** The practice page topic it belongs to, e.g. "jk:geo" or "static:pol". */
-  topicKey: text("topic_key"),
-  difficulty: difficultyEnum("difficulty").notNull().default("medium"),
-  source: sourceEnum("source").notNull(),
-  status: statusEnum("status").notNull().default("draft"),
-  exam: text("exam"),
-  year: text("year"),
-  /** Taken from someone else's mock or book: source material only. */
-  copied: boolean("copied").notNull().default(false),
-  /** The AI may use this question as source material for new ones. */
-  aiSource: boolean("ai_source").notNull().default(true),
-  /** Which import card or AI job it came from. */
-  origin: text("origin"),
-  /** Why the question is held or flagged, and what the AI checker said. */
-  flag: text("flag"),
-  flagNote: text("flag_note"),
-  answered: integer("answered").notNull().default(0),
-  rightCount: integer("right_count").notNull().default(0),
-  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
-  createdAt: now(),
-  updatedAt: now(),
-  search: tsvector("search").generatedAlwaysAs(
-    sql`to_tsvector('english', coalesce(topic, '') || ' ' || coalesce(part, '') || ' ' || coalesce(tag, '') || ' ' || text)`,
-  ),
-}, (t) => [
-  index("questions_area_status_idx").on(t.area, t.status),
-  index("questions_topic_key_idx").on(t.topicKey),
-  index("questions_pyq_idx").on(t.source, t.exam, t.year),
-  index("questions_search_idx").using("gin", t.search),
-]);
-
-/** Fifteen questions per day, the same for everyone. Made the first time someone opens the day's drop. */
-export const dailyDrops = table("daily_drops", {
-  day: date("day").primaryKey(),
-  questionIds: text("question_ids").array().notNull(),
-  createdAt: now(),
-});
-
-/* ── Mock tests ───────────────────────────────────────────────────── */
-
-export const mockTypeEnum = pgEnum("mock_type", ["full", "sectional", "pyq"]);
-
-export type MockSection = { label: string; count: number };
-
-export const mocks = table("mocks", {
-  id: text("id").primaryKey(),
-  title: text("title").notNull().unique(),
-  /** An exam name, or "Any" for mocks open to every exam. */
-  exam: text("exam").notNull(),
-  type: mockTypeEnum("type").notNull(),
-  meta: text("meta").notNull(),
-  /** Locked to Pro or that exam's pack. */
-  pro: boolean("pro").notNull().default(false),
-  durationSec: integer("duration_sec").notNull(),
-  sections: jsonb("sections").$type<MockSection[]>().notNull(),
-  questionIds: text("question_ids").array().notNull(),
-  /** Set for the Sunday live mock: when it opens. */
-  liveAt: timestamp("live_at", { withTimezone: true }),
-  published: boolean("published").notNull().default(true),
-  position: integer("position").notNull().default(0),
-  createdAt: now(),
-});
-
-export const mockSeats = table("mock_seats", {
-  mockId: text("mock_id").notNull().references(() => mocks.id, { onDelete: "cascade" }),
-  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  createdAt: now(),
-}, (t) => [primaryKey({ columns: [t.mockId, t.userId] })]);
-
-/* ── Attempts: every quiz, mock and weak spot run ─────────────────── */
-
-export const attemptKindEnum = pgEnum("attempt_kind", ["daily", "practice", "speed", "mistakes", "saved", "mock", "weakspot"]);
-
-export type AttemptConfig = {
-  topic?: string; set?: "jk" | "static" | "ca"; subject?: "jk" | "static" | "ca" | "auto";
-  n?: number; heat?: "warm" | "exam" | "brutal"; neg?: boolean; reveal?: "end" | "each";
-  /** The mock's title, for mock attempts. */
-  title?: string;
-  /** Weak spot: questions from nearby topics (left out of the topic breakdown), and how many the AI wrote. */
-  extra?: string[];
-  ai?: number;
-};
-export type SectionResult = { label: string; right: number; of: number };
-
-export const attempts = table("attempts", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  kind: attemptKindEnum("kind").notNull(),
-  /** The day (daily drop), the mock id (mocks) or the topic (practice and weak spot). */
-  ref: text("ref"),
-  config: jsonb("config").$type<AttemptConfig>().notNull().default({}),
-  questionIds: text("question_ids").array().notNull(),
-  /** Shown under the questions when the set isn't exactly what was asked for. */
-  notice: text("notice"),
-  startedAt: now(),
-  /** Answers after this (plus a little grace) don't count. */
-  deadlineAt: timestamp("deadline_at", { withTimezone: true }),
-  finishedAt: timestamp("finished_at", { withTimezone: true }),
-  right: integer("right").notNull().default(0),
-  wrong: integer("wrong").notNull().default(0),
-  skipped: integer("skipped").notNull().default(0),
-  score: real("score"),
-  aura: integer("aura").notNull().default(0),
-  seconds: integer("seconds"),
-  sections: jsonb("sections").$type<SectionResult[]>(),
-  /** Which question each once-per-quiz power-up was used on. */
-  powers: jsonb("powers").$type<{ fifty?: number; hint?: number }>().notNull().default({}),
-}, (t) => [
-  index("attempts_user_kind_idx").on(t.userId, t.kind, t.startedAt),
-  index("attempts_started_idx").on(t.startedAt),
-  index("attempts_ref_idx").on(t.kind, t.ref),
-  uniqueIndex("attempts_one_daily_idx").on(t.userId, t.ref).where(sql`kind = 'daily'`),
-]);
-
-export const attemptAnswers = table("attempt_answers", {
-  attemptId: uuid("attempt_id").notNull().references(() => attempts.id, { onDelete: "cascade" }),
-  idx: smallint("idx").notNull(),
-  questionId: text("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
-  /** "a"–"d", or null for a skip. */
-  pick: text("pick"),
-  correct: boolean("correct"),
-  usedFifty: boolean("used_fifty").notNull().default(false),
-  usedHint: boolean("used_hint").notNull().default(false),
-  /** Marked for review in the exam hall. */
-  marked: boolean("marked").notNull().default(false),
-  answeredAt: now(),
-}, (t) => [
-  primaryKey({ columns: [t.attemptId, t.idx] }),
-  index("attempt_answers_question_idx").on(t.questionId),
-]);
-
 /**
  * Aura from things other than answering: joining, quests, bonuses. Aura from answers lives on
  * each attempt (attempts.aura), so a student's total is the sum of both.
@@ -268,58 +89,7 @@ export const auraEvents = table("aura_events", {
   uniqueIndex("aura_once_idx").on(t.userId, t.key),
 ]);
 
-export const bookmarks = table("bookmarks", {
-  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  questionId: text("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
-  createdAt: now(),
-}, (t) => [primaryKey({ columns: [t.userId, t.questionId] })]);
-
-/** Topic notes the student marked as learned, by page address. */
-export const notesLearned = table("notes_learned", {
-  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-  href: text("href").notNull(),
-  createdAt: now(),
-}, (t) => [primaryKey({ columns: [t.userId, t.href] })]);
-
-export const questionReports = table("question_reports", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  questionId: text("question_id").notNull().references(() => questions.id, { onDelete: "cascade" }),
-  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
-  reason: text("reason").notNull(),
-  createdAt: now(),
-  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
-}, (t) => [
-  index("reports_open_idx").on(t.questionId).where(sql`resolved_at is null`),
-  uniqueIndex("reports_one_per_user_idx").on(t.questionId, t.userId).where(sql`resolved_at is null`),
-]);
-
-/* ── Content: current affairs and exam dates ─────────────────────── */
-
-export const currentAffairs = table("current_affairs", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  day: date("day").notNull(),
-  category: text("category").notNull(),
-  headline: text("headline").notNull(),
-  summary: text("summary").notNull(),
-  angle: text("angle").notNull(),
-  position: integer("position").notNull().default(0),
-  createdAt: now(),
-}, (t) => [index("ca_day_idx").on(t.day)]);
-
-export const caOneLiners = table("ca_one_liners", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  day: date("day").notNull(),
-  text: text("text").notNull(),
-  position: integer("position").notNull().default(0),
-}, (t) => [index("ca_lines_day_idx").on(t.day)]);
-
-/** Exam dates from the official JKSSB notifications, for the dashboard countdown. */
-export const exams = table("exams", {
-  name: text("name").primaryKey(),
-  examDate: date("exam_date"),
-  notificationUrl: text("notification_url"),
-  updatedAt: now(),
-});
+/* ── Messages ───────────────────────────────────────────────────── */
 
 export const contactMessages = table("contact_messages", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -400,45 +170,254 @@ export const aiUsage = table("ai_usage", {
   createdAt: now(),
 }, (t) => [index("ai_usage_created_idx").on(t.createdAt)]);
 
-export const importStatusEnum = pgEnum("import_status", ["uploaded", "reading", "ready", "failed"]);
-export const cardKindEnum = pgEnum("import_card_kind", ["nokey", "dup", "cut", "clean"]);
 
-/** An uploaded exam paper PDF and what the AI found in it. */
-export const imports = table("imports", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  kind: text("kind").notNull(),
-  exam: text("exam").notNull(),
-  year: text("year").notNull(),
-  /** Where the PDF is kept in storage. */
-  path: text("path").notNull(),
-  /** The answer key, if it was uploaded on its own. */
-  keyPath: text("key_path"),
-  pages: integer("pages"),
-  status: importStatusEnum("status").notNull().default("uploaded"),
-  /** When the current read began, so a read that died can be restarted. */
-  readStartedAt: timestamp({ withTimezone: true }),
-  error: text("error"),
-  bulkApproved: boolean("bulk_approved").notNull().default(false),
-  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+/* ══ English learning ══════════════════════════════════════════════ */
+
+export const accentEnum = pgEnum("accent", ["au", "uk", "us"]);
+export const lessonKindEnum = pgEnum("lesson_kind", ["words", "listen", "sounds", "speak", "slang", "chat", "grammar", "check"]);
+export const itemTypeEnum = pgEnum("item_type", ["word", "phrase", "sound", "clip", "scenario", "grammar", "comparison"]);
+export const skillEnum = pgEnum("skill", ["lesson", "speaking", "pronunciation", "listening", "vocabulary", "grammar", "slang", "conversation", "review", "challenge"]);
+
+export type LearnerPrefs = {
+  reduceMotion: boolean;
+  sounds: boolean;
+  reminders: boolean;
+  /** "19:30", the learner's local time. */
+  reminderTime: string;
+  transcripts: boolean;
+  /** Default playback speed for audio. */
+  speed: number;
+  weeklyEmail: boolean;
+  /** Shown to other learners in the weekly league. */
+  leaderboard: boolean;
+};
+
+/** One row per learner, made by onboarding. No row means onboarding isn't finished. */
+export const learners = table("learners", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  /** Shown in leagues, e.g. "maya.talks". */
+  handle: text("handle").notNull().unique(),
+  avatar: text("avatar").notNull().default("#7C5CFF"),
+  /** The accent home and practice open with. */
+  accent: accentEnum("accent").notNull(),
+  exploreAll: boolean("explore_all").notNull().default(false),
+  goal: text("goal").notNull(),
+  level: text("level").notNull(),
+  /** Daily goal in minutes: 5, 10, 15 or 30. */
+  dailyMinutes: smallint("daily_minutes").notNull().default(10),
+  prefs: jsonb("prefs").$type<LearnerPrefs>().notNull(),
   createdAt: now(),
+  updatedAt: now(),
 });
 
-export const importCards = table("import_cards", {
-  importId: uuid("import_id").notNull().references(() => imports.id, { onDelete: "cascade" }),
-  n: integer("n").notNull(),
-  kind: cardKindEnum("kind").notNull(),
-  subject: text("subject").notNull(),
-  topic: text("topic").notNull(),
-  text: text("text").notNull(),
-  options: jsonb("options").$type<string[]>().notNull(),
-  correct: smallint("correct").notNull(),
-  why: text("why").notNull().default(""),
-  /** The answer is only the AI's suggestion. */
-  suggested: boolean("suggested").notNull().default(false),
-  note: text("note"),
-  page: integer("page"),
-  /** "ok" or "no" once decided. */
-  decision: text("decision"),
-  questionId: text("question_id").references(() => questions.id, { onDelete: "set null" }),
-}, (t) => [primaryKey({ columns: [t.importId, t.n] })]);
+/* ── Curriculum ───────────────────────────────────────────────────── */
+
+/** Five units per accent, from first words to sounding like a local. */
+export const units = table("units", {
+  id: text("id").primaryKey(),
+  accent: accentEnum("accent").notNull(),
+  position: smallint("position").notNull(),
+  title: text("title").notNull(),
+  blurb: text("blurb").notNull().default(""),
+  /** 0–4: First words, Small talk, Everyday life, Real conversations, Sound like a local. */
+  stage: smallint("stage").notNull(),
+  published: boolean("published").notNull().default(true),
+  updatedAt: now(),
+}, (t) => [index("units_accent_idx").on(t.accent, t.position)]);
+
+/** A lesson's steps, in order. Items are referenced by id so mistakes can be revised later. */
+export type LessonStep =
+  | { t: "intro" }
+  | { t: "listen"; item: string; text: string; prompt: string; options: string[]; answer: number; why: string }
+  | { t: "card"; item: string }
+  | { t: "match"; items: string[]; pairs: [string, string][] }
+  | { t: "gap"; item?: string; before: string; after: string; options: string[]; answer: number; why: string }
+  | { t: "choice"; item?: string; prompt: string; options: string[]; answer: number; why: string }
+  | { t: "speak"; item?: string; text: string; meaning: string };
+
+export const lessons = table("lessons", {
+  id: text("id").primaryKey(),
+  unitId: text("unit_id").notNull().references(() => units.id, { onDelete: "cascade" }),
+  accent: accentEnum("accent").notNull(),
+  position: smallint("position").notNull(),
+  title: text("title").notNull(),
+  kind: lessonKindEnum("kind").notNull(),
+  minutes: smallint("minutes").notNull().default(5),
+  /** Aura for finishing it the first time. */
+  aura: smallint("aura").notNull().default(20),
+  /** Plus members only. */
+  plus: boolean("plus").notNull().default(false),
+  summary: text("summary").notNull().default(""),
+  /** "You'll learn" bullet points. */
+  learn: jsonb("learn").$type<string[]>().notNull().default([]),
+  steps: jsonb("steps").$type<LessonStep[]>().notNull().default([]),
+  published: boolean("published").notNull().default(true),
+  updatedAt: now(),
+}, (t) => [index("lessons_unit_idx").on(t.unitId, t.position), index("lessons_accent_idx").on(t.accent)]);
+
+/**
+ * Everything else learners meet: words, phrases (slang and expressions), sounds, listening clips,
+ * conversation scenarios, grammar patterns and cross-accent comparisons. Each type's `data` has
+ * its own shape, checked by src/content/schemas.ts when written.
+ */
+export const items = table("items", {
+  /** "word:knackered", "phrase:no-worries", "clip:uk-cafe"… */
+  id: text("id").primaryKey(),
+  type: itemTypeEnum("type").notNull(),
+  /** Null for items that cover all three accents (sounds, grammar, comparisons). */
+  accent: accentEnum("accent"),
+  /** What the admin list and search show. */
+  title: text("title").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  plus: boolean("plus").notNull().default(false),
+  published: boolean("published").notNull().default(true),
+  position: integer("position").notNull().default(0),
+  createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+  updatedAt: now(),
+}, (t) => [index("items_type_idx").on(t.type, t.accent, t.position)]);
+
+/* ── Learner progress ─────────────────────────────────────────────── */
+
+export const lessonProgress = table("lesson_progress", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  lessonId: text("lesson_id").notNull().references(() => lessons.id, { onDelete: "cascade" }),
+  /** 1–3, from the best run. */
+  stars: smallint("stars").notNull(),
+  bestCorrect: smallint("best_correct").notNull(),
+  total: smallint("total").notNull(),
+  completions: integer("completions").notNull().default(1),
+  firstDoneAt: now(),
+  lastDoneAt: now(),
+}, (t) => [primaryKey({ columns: [t.userId, t.lessonId] })]);
+
+/** Every practice session, lesson and challenge: what minutes, streaks and skills are counted from. */
+export const practiceLog = table("practice_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  /** The IST day it happened on. */
+  day: date("day").notNull(),
+  accent: accentEnum("accent"),
+  skill: skillEnum("skill").notNull(),
+  seconds: integer("seconds").notNull().default(0),
+  correct: integer("correct").notNull().default(0),
+  total: integer("total").notNull().default(0),
+  /** A lesson or item id, when there is one. */
+  ref: text("ref"),
+  createdAt: now(),
+}, (t) => [index("practice_user_day_idx").on(t.userId, t.day), index("practice_created_idx").on(t.createdAt)]);
+
+/** Speaking and pronunciation tries: what was said, and how close it was. */
+export const speechAttempts = table("speech_attempts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  ref: text("ref"),
+  accent: accentEnum("accent").notNull(),
+  target: text("target").notNull(),
+  transcript: text("transcript").notNull(),
+  /** 0–1. */
+  score: real("score").notNull(),
+  words: jsonb("words").$type<{ word: string; score: number }[]>().notNull(),
+  createdAt: now(),
+}, (t) => [index("speech_user_idx").on(t.userId, t.createdAt)]);
+
+/** Words and phrases the learner has met in a finished lesson, or marked as known. */
+export const learnedItems = table("learned_items", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  createdAt: now(),
+}, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
+
+export const savedItems = table("saved_items", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  createdAt: now(),
+}, (t) => [primaryKey({ columns: [t.userId, t.itemId] })]);
+
+/**
+ * Spaced repetition: anything the learner got wrong comes back. `box` 0–5 sets how long until it
+ * returns (0 tomorrow … 5 in a month); a miss sends it back to box 0.
+ */
+export const reviews = table("reviews", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  box: smallint("box").notNull().default(0),
+  dueOn: date("due_on").notNull(),
+  misses: integer("misses").notNull().default(1),
+  hits: integer("hits").notNull().default(0),
+  lastSeenAt: now(),
+}, (t) => [primaryKey({ columns: [t.userId, t.itemId] }), index("reviews_due_idx").on(t.userId, t.dueOn)]);
+
+/** Daily challenge tasks done, one row per task per IST day. */
+export const dailyDone = table("daily_done", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  task: text("task").notNull(),
+  createdAt: now(),
+}, (t) => [primaryKey({ columns: [t.userId, t.day, t.task] })]);
+
+export const badgesEarned = table("badges_earned", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  badgeId: text("badge_id").notNull(),
+  earnedAt: now(),
+}, (t) => [primaryKey({ columns: [t.userId, t.badgeId] })]);
+
+/**
+ * The weekly league: learners join a group of up to 20 in their tier the first time they earn aura
+ * in a week. The top three move up a tier the next week; the bottom two move down.
+ */
+export const leagueMembers = table("league_members", {
+  /** The Monday (IST) the week starts. */
+  week: date("week").notNull(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  /** 0 Small Talker … 4 Mic Drop. */
+  tier: smallint("tier").notNull(),
+  groupNo: integer("group_no").notNull(),
+  createdAt: now(),
+}, (t) => [primaryKey({ columns: [t.week, t.userId] }), index("league_group_idx").on(t.week, t.tier, t.groupNo)]);
+
+export const notifications = table("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  /** Stops the same notice being sent twice, e.g. "badge:streak-7". */
+  key: text("key").notNull(),
+  kind: text("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  href: text("href"),
+  icon: text("icon").notNull().default("bell"),
+  tone: text("tone").notNull().default("aura"),
+  createdAt: now(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+}, (t) => [uniqueIndex("notifications_once_idx").on(t.userId, t.key), index("notifications_user_idx").on(t.userId, t.createdAt)]);
+
+export type ChatMessage = { from: "them" | "you"; text: string; at: string };
+export type ChatNote = { turn: number; tone: "good" | "tip"; text: string; better?: string };
+
+/** A conversation practice session with an AI (or scripted) partner. */
+export const conversations = table("conversations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  scenarioId: text("scenario_id").notNull().references(() => items.id, { onDelete: "cascade" }),
+  accent: accentEnum("accent").notNull(),
+  /** "ai" when Claude plays the partner, "scripted" when it follows the scenario's script. */
+  mode: text("mode").notNull(),
+  messages: jsonb("messages").$type<ChatMessage[]>().notNull().default([]),
+  notes: jsonb("notes").$type<ChatNote[]>().notNull().default([]),
+  goalMet: boolean("goal_met").notNull().default(false),
+  startedAt: now(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, (t) => [index("conversations_user_idx").on(t.userId, t.startedAt)]);
+
+/* ── Analytics ────────────────────────────────────────────────────── */
+
+/** First-party product analytics: page views and key actions. No third-party trackers. */
+export const events = table("events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+  /** A random id kept in the browser, so signed-out visits can be counted without cookies. */
+  anon: text("anon"),
+  name: text("name").notNull(),
+  path: text("path"),
+  props: jsonb("props").$type<Record<string, string | number | boolean>>().notNull().default({}),
+  createdAt: now(),
+}, (t) => [index("events_created_idx").on(t.createdAt), index("events_name_idx").on(t.name, t.createdAt)]);

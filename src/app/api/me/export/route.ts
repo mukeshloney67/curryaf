@@ -1,12 +1,11 @@
-import { NextResponse } from "next/server";
-import { handle, requireUser } from "@/server/http";
-import { exportData } from "@/server/services/profile";
-
-export const dynamic = "force-dynamic";
+import { handle, limit, requireUser } from "@/server/http";
+import { exportData } from "@/server/learn/account";
 
 export const GET = handle(async () => {
-  const data = await exportData(await requireUser());
-  return new NextResponse(JSON.stringify(data, null, 2), {
-    headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="curryaf-my-data.json"', "cache-control": "no-store" },
+  const v = await requireUser();
+  await limit(`export:${v.user.id}`, 5, 3600);
+  const data = await exportData(v);
+  return new Response(JSON.stringify(data, null, 2), {
+    headers: { "content-type": "application/json", "content-disposition": 'attachment; filename="curryaf-data.json"' },
   });
 });
