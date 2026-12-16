@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PlayView } from "@/features/lesson/LessonViews";
+import { PlayView } from "@/features/lesson/LessonPages";
 
 export const metadata: Metadata = { title: "Lesson · CurryAF" };
 

@@ -102,8 +102,8 @@ function DailyButton() {
       <ProgressRing value={Math.min(1, done / goal)} size={36} stroke={3.5} color="#FFBE0B" track="rgb(255 255 255 / .2)" label={`${done} of ${goal} minutes today`}>
         <Icon name="play" size={13} />
       </ProgressRing>
-      <span className="xl:hidden">Daily</span>
-      <span className="hidden xl:inline">Daily practice</span>
+      <span className="2xl:hidden">Daily</span>
+      <span className="hidden 2xl:inline">Daily practice</span>
     </Link>
   );
 }
@@ -417,13 +417,13 @@ function Shell({ children }: { children: ReactNode }) {
     <div data-accent={accent} className="min-h-dvh">
       {/* Desktop and tablet header */}
       <header className="sticky top-0 z-40 border-b border-night/[0.06] bg-paper/85 backdrop-blur-md">
-        <div className="shell-wide flex h-[64px] items-center gap-3 lg:h-[76px] lg:gap-5">
-          <span className="lg:hidden">
+        <div className="shell-wide flex h-[64px] items-center gap-3 lg:h-[76px] lg:gap-3 2xl:gap-5">
+          <span className="2xl:hidden">
             <Link href="/home" aria-label="CurryAF home" className="inline-flex">
               <LogoMark size={34} />
             </Link>
           </span>
-          <span className="hidden lg:inline-flex">
+          <span className="hidden 2xl:inline-flex">
             <Logo href="/home" />
           </span>
 
@@ -520,7 +520,10 @@ function PageLink({ p, path }: { p: (typeof PAGES)[number]; path: string }) {
   return (
     <Link href={p.href} aria-current={on ? "page" : undefined} className={`relative inline-flex min-h-11 items-center gap-2 rounded-full px-3.5 text-[15px] font-semibold transition-colors ${on ? "text-night" : "text-night/60 hover:text-night"}`}>
       <Icon name={p.icon} size={19} />
-      <RollText text={p.label} />
+      <span className="hidden xl:inline">
+        <RollText text={p.label} />
+      </span>
+      <span className="sr-only xl:hidden">{p.label}</span>
       {on && <motion.span layoutId="page-underline" className="absolute inset-x-3.5 -bottom-[17px] h-[3px] rounded-full bg-accent" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
     </Link>
   );

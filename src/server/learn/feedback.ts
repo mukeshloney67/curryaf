@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { ACCENTS, type AccentId } from "@/design/accents";
-import { aiReady, ask, capReached } from "../ai";
+import { aiOn, ask } from "../ai";
 import type { Learner } from "../http";
 import { logPractice } from "./activity";
 import { contentBundle } from "./content";
@@ -57,12 +57,13 @@ function basic(input: z.infer<typeof feedbackInput>): Feedback {
 
 export async function freeTalkFeedback(l: Learner, input: z.infer<typeof feedbackInput>): Promise<Feedback> {
   await logPractice(l.user.id, { skill: "speaking", accent: input.accent, seconds: input.seconds, correct: input.transcript ? 1 : 0, total: 1, ref: "free-talk" });
-  if (!input.transcript || !aiReady() || (await capReached())) return basic(input);
+  const on = input.transcript ? await aiOn("feedback") : null;
+  if (!on) return basic(input);
   const lib = await contentBundle();
   const local = lib.phrases.filter((p) => p.accent === input.accent).slice(0, 12).map((p) => `${p.text} (${p.meaning})`).join("; ");
   try {
     const out = await ask({
-      job: "speaking-feedback", tier: "haiku", userId: l.user.id, maxOutputTokens: 700, schema: result,
+      job: "speaking-feedback", tier: on.tier, userId: l.user.id, maxOutputTokens: 700, schema: result,
       system: [
         `You coach an English learner who wants to sound natural in ${ACCENTS[input.accent].long}. Their level: "${l.learner.level}".`,
         "You get a speech-recognition transcript of them answering a speaking prompt, so ignore missing punctuation and odd capitals.",

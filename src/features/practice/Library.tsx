@@ -32,7 +32,7 @@ export function Library() {
   const list = MODES.filter((m) => group === "All" || m.group === group);
   return (
     <div className="shell-wide pt-6 sm:pt-10">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <KineticText as="h1" trigger="mount" pace="title" text="Practice" className="display text-[clamp(36px,8.5vw,80px)]" />
           <p className="mt-3 max-w-[52ch] text-[17px] text-night/75">Pick a skill and go. Everything here is in {ACCENTS[accent].long}; switch accent any time.</p>

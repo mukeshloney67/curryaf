@@ -43,7 +43,7 @@ export function AccentPick({ value, onChange }: { value: AccentId; onChange?: (a
 export function PracticeHeader({ title, sub, icon, children }: { title: string; sub: string; icon: Parameters<typeof Icon>[0]["name"]; children?: ReactNode }) {
   const accent = useAppAccent();
   return (
-    <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
       <div>
         <Link href="/practice" className="inline-flex min-h-10 items-center gap-1.5 text-[15px] font-semibold text-mute hover:text-night">
           <Icon name="arrowLeft" size={18} /> Practice

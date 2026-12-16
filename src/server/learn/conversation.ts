@@ -9,7 +9,7 @@ import { z } from "zod";
 import { ACCENTS, type AccentId } from "@/design/accents";
 import type { Scenario } from "@/content/library";
 import { similarity, splitWords } from "@/content/scoring";
-import { aiReady, ask, capReached } from "../ai";
+import { aiOn, ask } from "../ai";
 import { db } from "../db";
 import { conversations, items, type ChatMessage, type ChatNote } from "../db/schema";
 import { fail, type Learner } from "../http";
@@ -67,7 +67,7 @@ export async function startConversation(l: Learner, input: z.infer<typeof startI
     const today = await db.$count(conversations, and(eq(conversations.userId, userId), gte(conversations.startedAt, istDayStart(istDay()))));
     if (today >= FREE_LIMITS.conversationsPerDay) fail(402, `That's today's ${FREE_LIMITS.conversationsPerDay} free conversations. Plus has no limit.`, "plus_needed");
   }
-  const ai = aiReady() && !(await capReached());
+  const ai = !!(await aiOn("conversations"));
   if (!ai && !sc.turns.some((t) => t.from === "you" && t.options?.length)) fail(503, "This conversation needs AI, which isn't connected yet.", "ai_off");
   const opener = sc.turns.find((t) => t.from === "them")?.text ?? `Hi! I'm ${sc.partner.name}.`;
   const [c] = await db.insert(conversations).values({
@@ -119,10 +119,11 @@ export async function takeTurn(l: Learner, id: string, input: z.infer<typeof tur
   let done: boolean;
   let goalMet = c!.goalMet;
 
-  if (c!.mode === "ai" && aiReady() && !(await capReached())) {
+  const on = c!.mode === "ai" ? await aiOn("conversations") : null;
+  if (on) {
     const history = messages.map((m) => ({ role: m.from === "them" ? ("assistant" as const) : ("user" as const), content: m.text }));
     const out = await ask({
-      job: "conversation", tier: "haiku", userId, system: systemPrompt(sc, c!.accent, l.learner.level),
+      job: "conversation", tier: on.tier, userId, system: systemPrompt(sc, c!.accent, l.learner.level),
       messages: history, schema: aiReply, maxOutputTokens: 600,
     });
     reply = out.reply;

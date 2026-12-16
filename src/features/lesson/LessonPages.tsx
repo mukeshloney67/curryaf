@@ -1,5 +1,12 @@
 "use client";
 
+/*
+ * Named LessonPages, not LessonViews: under that old name webpack gave this module the id 0, and
+ * Next's client manifest skips a module whose id is 0, so the lesson pages failed to render in
+ * production. If a page ever fails with "Could not find the module … in the React Client
+ * Manifest", check for a client module with id 0 in .next/static/chunks/0-*.js.
+ */
+
 import Link from "next/link";
 import { ACCENTS } from "@/design/accents";
 import { ClipPlayer } from "@/design/audio";

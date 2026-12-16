@@ -33,40 +33,51 @@ export const aiReady = () => !!(process.env.AI_GATEWAY_API_KEY || process.env.VE
 
 /* ── Settings ─────────────────────────────────────────────────────── */
 
+/** What the admin controls: which features use AI, which model each uses, and the monthly budget. */
 export type AISettings = {
-  /** Percent of a weak-spot mock taken straight from the bank. */
-  mix: number;
-  model: Tier;
-  /** Weak-spot mocks per day. */
-  free: number;
-  pro: number;
-  maxQs: number;
-  /** A second, cheaper model checks every AI answer. */
-  checker: boolean;
-  /** Hold AI questions that disagree with the bank, or have no source, for review. */
-  hold: boolean;
-  /** Skip AI questions that repeat one already in the bank. */
-  dupes: boolean;
-  /** At the cap: stop AI questions (mocks use the bank only) instead of carrying on. */
+  /** Claude plays the partner in conversations (otherwise the scenario's script does). */
+  conversations: boolean;
+  /** Claude writes free-talk feedback (otherwise a simple pace-and-fillers check does). */
+  feedback: boolean;
+  /** The admin can draft lesson steps with AI. */
+  drafting: boolean;
+  chatModel: Tier;
+  feedbackModel: Tier;
+  draftModel: Tier;
+  /** At the cap: learners fall back to scripts and basic feedback until next month. */
   pauseAtCap: boolean;
-  /** Monthly cap in rupees, and the percent at which the admin is warned. */
+  /** Monthly cap in rupees, and the percent at which the overview warns. */
   cap: number;
   warnAt: number;
 };
 
 export const DEFAULT_SETTINGS: AISettings = {
-  mix: 50, model: "opus", free: 2, pro: 20, maxQs: 60, checker: true, hold: true, dupes: true, pauseAtCap: true, cap: 15000, warnAt: 80,
+  conversations: true, feedback: true, drafting: true, chatModel: "haiku", feedbackModel: "haiku", draftModel: "sonnet", pauseAtCap: true, cap: 5000, warnAt: 80,
 };
+
+const KEYS = Object.keys(DEFAULT_SETTINGS) as (keyof AISettings)[];
 
 export async function aiSettings(): Promise<AISettings> {
   const [row] = await db.select().from(settings).where(eq(settings.key, "ai"));
-  return { ...DEFAULT_SETTINGS, ...((row?.value as Partial<AISettings>) ?? {}) };
+  const stored = (row?.value ?? {}) as Partial<Record<string, unknown>>;
+  // Only known keys, so settings from older versions of the app are ignored.
+  const out = { ...DEFAULT_SETTINGS };
+  for (const k of KEYS) if (typeof stored[k] === typeof DEFAULT_SETTINGS[k]) (out as Record<string, unknown>)[k] = stored[k];
+  return out;
 }
 
 export async function saveAISettings(next: AISettings) {
   await db.insert(settings).values({ key: "ai", value: next })
     .onConflictDoUpdate({ target: settings.key, set: { value: next, updatedAt: new Date() } });
   return next;
+}
+
+/** Whether a learner-facing feature should use AI right now: connected, switched on, and under budget. */
+export async function aiOn(feature: "conversations" | "feedback" | "drafting") {
+  if (!aiReady()) return null;
+  const s = await aiSettings();
+  if (!s[feature] || (await capReached(s))) return null;
+  return { tier: feature === "conversations" ? s.chatModel : feature === "feedback" ? s.feedbackModel : s.draftModel };
 }
 
 /* ── Spend ────────────────────────────────────────────────────────── */
@@ -114,15 +125,19 @@ async function priceOf(model: string) {
   return priceCache.map.get(model) ?? FALLBACK_PRICE[model] ?? FALLBACK_PRICE[MODELS.opus];
 }
 
-/**
- * Rough rupee cost of one 20-question AI mock with this writer: the writing call plus the
- * answer check (Sonnet, or Haiku when Haiku writes). Token counts are typical for our prompts.
- */
-export async function mockCostEstimate(tier: Tier) {
-  const writer = await priceOf(MODELS[tier]);
-  const checker = await priceOf(MODELS[tier === "haiku" ? "haiku" : "sonnet"]);
-  const usd = 9_000 * writer.input + 8_000 * writer.output + 6_000 * checker.input + 1_500 * checker.output;
-  return Math.round(usd * USD_INR * 100) / 100;
+/** Rough rupee cost of one call of a typical size with this model, for the admin's model picker. */
+export async function callCostEstimate(tier: Tier, inputTokens = 2_000, outputTokens = 400) {
+  const p = await priceOf(MODELS[tier]);
+  return Math.round((inputTokens * p.input + outputTokens * p.output) * USD_INR * 100) / 100;
+}
+
+/** This month's spend by job, for the admin panel. */
+export async function spendByJob() {
+  const rows = await db.select({
+    job: aiUsage.job, calls: sql<number>`count(*)::int`, failed: sql<number>`count(*) filter (where not ${aiUsage.ok})::int`,
+    rupees: sql<number>`coalesce(sum(${aiUsage.cost}), 0)::float`,
+  }).from(aiUsage).where(gte(aiUsage.createdAt, monthStart())).groupBy(aiUsage.job);
+  return rows.map((r) => ({ ...r, rupees: Math.round(r.rupees * 100) / 100 })).sort((a, b) => b.rupees - a.rupees);
 }
 
 /* ── Calling a model ──────────────────────────────────────────────── */

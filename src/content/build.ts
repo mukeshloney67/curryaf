@@ -111,7 +111,8 @@ function soundCompare(s: PronItem, accent: AccentId): LessonStep | null {
 }
 
 function scenarioChoice(sc: Scenario, turnIdx: number): LessonStep | null {
-  const you = sc.turns.filter((t) => t.from === "you" && t.options?.length);
+  // A choice needs at least two replies to pick from.
+  const you = sc.turns.filter((t) => t.from === "you" && (t.options?.length ?? 0) >= 2);
   const turn = you[turnIdx];
   if (!turn?.options) return null;
   const at = sc.turns.indexOf(turn);
