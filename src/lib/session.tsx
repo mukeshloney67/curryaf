@@ -10,6 +10,7 @@ import type { AccentId } from "@/design/accents";
 import { toast } from "@/design/overlay";
 import { api, errorText, forgetAll, refresh, refreshAll, useApi } from "./api";
 import { authClient } from "./auth-client";
+import { hardGo } from "./nav";
 import type { Content, LearnerInfo, Me, SignedInMe } from "./types";
 
 /* ── Who is signed in ─────────────────────────────────────────────── */
@@ -102,7 +103,7 @@ export function useSaved() {
 export async function signOut() {
   await authClient.signOut().catch(() => undefined);
   await forgetAll();
-  window.location.href = "/";
+  hardGo("/");
 }
 
 /** After something that changes progress: refresh the screens that show it. */

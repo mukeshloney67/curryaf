@@ -187,6 +187,9 @@ export function recognitionCtor(): RecognitionCtor | null {
 
 export type MicState = "idle" | "listening" | "thinking" | "done" | "error";
 
+/** The local edition runs in a frame that can't use the microphone, so it goes straight to typing. */
+const NO_MIC = process.env.NEXT_PUBLIC_LOCAL === "1";
+
 const QUIET = () => Array(36).fill(0.06) as number[];
 
 const ERRORS: Record<string, string> = {
@@ -268,6 +271,11 @@ export function useMic({ accent, maxMs = 8000, continuous = false }: { accent: A
     setError(null);
     setNeedsTyping(false);
     setElapsed(0);
+    if (NO_MIC) {
+      setNeedsTyping(true);
+      setState("done");
+      return;
+    }
     live.current = true;
     setState("listening");
     // The level meter.

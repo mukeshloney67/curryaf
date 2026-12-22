@@ -22,7 +22,7 @@ export type EventName =
 
 export function track(name: EventName, props?: Record<string, string | number | boolean>) {
   if (typeof window === "undefined") return;
-  const body = JSON.stringify({ name, path: window.location.pathname, anon: anon(), props });
+  const body = JSON.stringify({ name, path: document.documentElement.dataset.route ?? window.location.pathname, anon: anon(), props });
   try {
     if (navigator.sendBeacon) {
       navigator.sendBeacon("/api/events", new Blob([body], { type: "application/json" }));

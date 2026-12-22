@@ -14,7 +14,9 @@
     "db:migrate": "dotenv -e .env.local -- drizzle-kit migrate",
     "db:seed": "dotenv -e .env.local -- tsx scripts/seed.ts",
     "db:studio": "dotenv -e .env.local -- drizzle-kit studio",
-    "test": "node --import tsx --test --test-concurrency=1 \"tests/*.test.ts\""
+    "test": "node --import tsx --test --test-concurrency=1 \"tests/*.test.ts\"",
+    "build:local": "node scripts/build-local.mjs",
+    "local:smoke": "node scripts/build-local.mjs --smoke && node .local-build/smoke.mjs"
   },
   "dependencies": {
     "@vercel/functions": "3.12.0",
@@ -31,6 +33,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.2",
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",

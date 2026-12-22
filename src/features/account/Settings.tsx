@@ -8,6 +8,7 @@ import { Sheet, toast } from "@/design/overlay";
 import { Button, Field, Segmented, Switch } from "@/design/ui";
 import { KineticText } from "@/design/kinetic";
 import { api, errorText, forgetAll, refresh } from "@/lib/api";
+import { hardGo } from "@/lib/nav";
 import { authClient } from "@/lib/auth-client";
 import { useLearner, useSaveLearner } from "@/lib/session";
 import type { LearnerInfo } from "@/lib/types";
@@ -59,7 +60,7 @@ function DeleteAccount({ open, onClose }: { open: boolean; onClose: () => void }
           try {
             await api("/api/me", { method: "DELETE" });
             await forgetAll();
-            window.location.href = "/?deleted=1";
+            hardGo("/");
           } catch (err) {
             toast(errorText(err));
             setBusy(false);

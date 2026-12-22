@@ -45,3 +45,7 @@ next-env.d.ts
 
 # the example env file is documentation, not secrets
 !.env.example
+
+# Local edition build output
+.local-build
+/out
