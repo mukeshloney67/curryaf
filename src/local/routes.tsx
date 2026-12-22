@@ -72,7 +72,11 @@ const accentOf = (q: URLSearchParams): AccentId | null => {
   return a === "au" || a === "uk" || a === "us" ? a : a ? accentFromSlug(a) : null;
 };
 
-const page = (C: () => ReactNode): Render => () => <C />;
+const page = (C: () => ReactNode): Render => {
+  const render = () => <C />;
+  render.displayName = `Page(${C.name})`;
+  return render;
+};
 
 const ROUTES: Route[] = [
   { pattern: "/", layout: "site", render: page(Landing) },
